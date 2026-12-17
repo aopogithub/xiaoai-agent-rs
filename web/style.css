@@ -337,3 +337,6 @@ td.time{white-space:nowrap;color:var(--mut)}
 .cache-row button{flex:none}
 
 .mem-no{flex:0 0 28px;text-align:right;color:var(--mut);font-size:12.5px;padding-top:0;font-variant-numeric:tabular-nums}
+
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px}
+.modal-card{width:100%;max-width:440px;max-height:90vh;overflow:auto;margin:0}

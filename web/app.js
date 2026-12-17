@@ -194,7 +194,7 @@ async function loadProviders() {
       </div>`).join('') || '<div class="mut">暂无</div>';
 }
 function openProvider(p) {
-  document.getElementById('providerForm').style.display = '';
+  document.getElementById('providerMask').style.display = 'flex';
   document.getElementById('providerFormTitle').textContent =
     p ? '编辑 Provider' : '新增 Provider';
   document.getElementById('pvName').value = p ? p.name : '';
@@ -203,6 +203,9 @@ function openProvider(p) {
   document.getElementById('pvKey').value = '';
   document.getElementById('pvModels').value = p ? p.models.join(', ') : '';
   document.getElementById('pvMsg').textContent = '';
+}
+function closeProvider() {
+  document.getElementById('providerMask').style.display = 'none';
 }
 async function saveProvider() {
   const r = await post('/api/providers', {
@@ -213,7 +216,7 @@ async function saveProvider() {
     models: document.getElementById('pvModels').value,
   });
   if (r.ok) {
-    document.getElementById('providerForm').style.display = 'none';
+    closeProvider();
     toast('Provider 已保存');
     loadProviders(); loadConfig();
   } else {

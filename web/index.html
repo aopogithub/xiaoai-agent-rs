@@ -70,7 +70,7 @@
         <div id="providerList"></div>
         <div class="row"><button onclick="openProvider()">＋ 新增 Provider</button></div>
       </div>
-      <div class="card" id="providerForm" style="display:none">
+      <div id="providerMask" class="modal-mask" style="display:none" onclick="if(event.target===this)closeProvider()"><div class="card modal-card" id="providerForm">
         <div class="card-title" id="providerFormTitle">新增 Provider</div>
         <label class="lbl">名称</label><input id="pvName" placeholder="如 9router">
         <label class="lbl">Base URL</label><input id="pvBase" placeholder="https://.../v1">
@@ -80,10 +80,10 @@
         <input id="pvModels" placeholder="model-a, model-b">
         <div class="row">
           <button onclick="saveProvider()">保存</button>
-          <button class="gray" onclick="document.getElementById('providerForm').style.display='none'">取消</button>
+          <button class="gray" onclick="closeProvider()">取消</button>
           <span id="pvMsg" class="mut"></span>
         </div>
-      </div>
+      </div></div>
     </section>
     <section class="page" id="page-memory">
       <header class="page-head"><h1>长期记忆</h1></header>
