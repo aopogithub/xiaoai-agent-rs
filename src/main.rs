@@ -46,7 +46,7 @@ fn main() {
                 None => agent.reply(text),
             };
             eprintln!("reply: {reply}");
-            record_history(&history_path, text, &reply, t0.elapsed().as_secs_f64(), agent.last_prompt_tokens, agent.last_completion_tokens, &agent.last_model);
+            record_history(&history_path, text, &reply, t0.elapsed().as_secs_f64(), agent.last_prompt_tokens, agent.last_completion_tokens, &agent.last_model, &agent.last_tools);
             if !reply.is_empty() {
                 if !reply.is_empty() {
                 instruction::speak(&reply);
@@ -79,7 +79,7 @@ fn main() {
     }
 }
 
-fn record_history(path: &str, user: &str, reply: &str, latency_s: f64, pt: u64, ct: u64, model: &str) {
+fn record_history(path: &str, user: &str, reply: &str, latency_s: f64, pt: u64, ct: u64, model: &str, tools: &[String]) {
     use std::io::Write;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
@@ -103,7 +103,7 @@ fn record_history(path: &str, user: &str, reply: &str, latency_s: f64, pt: u64, 
         "time": time, "user": user, "reply": reply,
         "model": if model.is_empty() { "native" } else { model },
         "prompt_tokens": pt, "completion_tokens": ct,
-        "latency_s": (latency_s * 10.0).round() / 10.0, "tools": [],
+        "latency_s": (latency_s * 10.0).round() / 10.0, "tools": tools,
     });
     if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
         let _ = writeln!(f, "{entry}");

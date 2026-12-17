@@ -23,6 +23,7 @@ pub struct Agent {
     pub last_prompt_tokens: u64,
     pub last_completion_tokens: u64,
     pub last_model: String,
+    pub last_tools: Vec<String>,
     /// (role, content) 对话历史，只留最近 HISTORY_KEEP 条
     history: Vec<(String, String)>,
     memory: String,
@@ -36,7 +37,7 @@ impl Agent {
         .unwrap_or_default()
         .trim()
         .to_string();
-        Agent { cfg, history: Vec::new(), memory, last_prompt_tokens: 0, last_completion_tokens: 0, last_model: String::new() }
+        Agent { cfg, history: Vec::new(), memory, last_prompt_tokens: 0, last_completion_tokens: 0, last_model: String::new(), last_tools: Vec::new() }
     }
 
     pub fn reply(&mut self, user_text: &str) -> String {
@@ -61,6 +62,7 @@ impl Agent {
         messages.push(json!({"role": "user", "content": user_text}));
         trim_context(&mut messages);
 
+        self.last_tools.clear();
         self.last_prompt_tokens = 0;
         self.last_completion_tokens = 0;
         let mut reply = String::new();
@@ -93,6 +95,7 @@ impl Agent {
                     .as_str()
                     .and_then(|s| serde_json::from_str(s).ok())
                     .unwrap_or_else(|| json!({}));
+                self.last_tools.push(name.to_string());
                 let result = tools::run_tool(name, &args);
                 messages.push(json!({
                     "role": "tool",

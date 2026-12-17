@@ -157,7 +157,7 @@ async function loadHistory() {
     `<tr><td class="time"><span class="d">${esc((e.time || '').slice(0, 10))}</span> ` +
     `<span class="t">${esc((e.time || '').slice(11))}</span></td>
      <td><b>我：</b>${esc(e.user)}<br><b>助手：</b>${esc(e.reply)}</td>
-     <td class="mut">${esc(e.model || '')}</td></tr>`
+     <td class="mut">${esc(e.model || '')}<br>${(e.prompt_tokens||0)}+${(e.completion_tokens||0)} tok<br>${e.latency_s ?? '-'}s${e.tools && e.tools.length ? '<br>' + esc(e.tools.join(', ')) : ''}</td></tr>`
   ).join('') || '<tr><td colspan="3" class="mut">暂无记录</td></tr>';
   document.getElementById('histInfo').textContent =
     '第 ' + h.page + ' / ' + h.pages + ' 页，共 ' + h.total + ' 条';
