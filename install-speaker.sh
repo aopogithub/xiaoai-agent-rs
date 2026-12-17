@@ -9,9 +9,9 @@ dl() { curl -L -o "$1" "$BASE/$2"; }
 
 mkdir -p /data/xiaoai-hook /data/xiaoai-agent
 echo "下载钩子..."
-dl /data/xiaoai-hook/libxiaodu_ubus_hook.so libxiaodu_ubus_hook.so
+dl /data/xiaoai-hook/libxiaoai_ubus_hook.so libxiaoai_ubus_hook.so
 dl /data/xiaoai-hook/mico_aivs_lab.hook mico_aivs_lab.hook
-chmod 644 /data/xiaoai-hook/libxiaodu_ubus_hook.so
+chmod 644 /data/xiaoai-hook/libxiaoai_ubus_hook.so
 chmod 755 /data/xiaoai-hook/mico_aivs_lab.hook
 
 echo "下载 agent..."

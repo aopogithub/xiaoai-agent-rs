@@ -96,12 +96,12 @@ CC=/opt/armhf-toolchain-16/usr/bin/arm-linux-gnueabihf-gcc-16 \
 bash speaker/ubus_hook/build.sh
 ```
 
-预编译产物 `libxiaodu_ubus_hook.so` 已入仓（`speaker/ubus_hook/libxiaodu_ubus_hook.so`），
-部署时复制到音箱 `/data/xiaoai-hook/libxiaodu_ubus_hook.so`。源码改动后需重新编译并更新该文件；
+预编译产物 `libxiaoai_ubus_hook.so` 已入仓（`speaker/ubus_hook/libxiaoai_ubus_hook.so`），
+部署时复制到音箱 `/data/xiaoai-hook/libxiaoai_ubus_hook.so`。源码改动后需重新编译并更新该文件；
 构建后检查符号版本：
 
 ```bash
-readelf -V speaker/ubus_hook/libxiaodu_ubus_hook.so
+readelf -V speaker/ubus_hook/libxiaoai_ubus_hook.so
 ```
 
 ## 音箱端启用
@@ -110,7 +110,7 @@ readelf -V speaker/ubus_hook/libxiaodu_ubus_hook.so
 
 ```sh
 procd_set_param env \
-    LD_PRELOAD=/data/xiaoai-hook/libxiaodu_ubus_hook.so \
+    LD_PRELOAD=/data/xiaoai-hook/libxiaoai_ubus_hook.so \
     XIAODU_UBUS_HOOK_SENDTO=1
 ```
 

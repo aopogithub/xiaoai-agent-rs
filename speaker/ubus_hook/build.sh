@@ -2,7 +2,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-out=${OUT:-"$here/libxiaodu_ubus_hook.so"}
+out=${OUT:-"$here/libxiaoai_ubus_hook.so"}
 cc=${CC:-arm-linux-gnueabihf-gcc}
 libc_dir=${DEVICE_LIBC_DIR:-}
 
@@ -33,6 +33,6 @@ done
     -Wall -Wextra -Wno-unused-parameter \
     -o "$out" "$here/xiaodu_ubus_hook.c" \
     "$libc_dir/libdl.so.2" "$libc_dir/libc.so.6" \
-    -Wl,--no-undefined -Wl,-soname,libxiaodu_ubus_hook.so
+    -Wl,--no-undefined -Wl,-soname,libxiaoai_ubus_hook.so
 
 echo "Built $out"

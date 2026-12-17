@@ -4,10 +4,10 @@ exec > /dev/null 2>&1
 
 rm -f /tmp/xiaodu_active
 
-if [ -f /data/xiaoai-hook/mico_aivs_lab.hook ] && [ -f /data/xiaoai-hook/libxiaodu_ubus_hook.so ]; then
+if [ -f /data/xiaoai-hook/mico_aivs_lab.hook ] && [ -f /data/xiaoai-hook/libxiaoai_ubus_hook.so ]; then
     mount --bind /data/xiaoai-hook/mico_aivs_lab.hook /etc/init.d/mico_aivs_lab
     mico_pid=$(pidof mico_aivs_lab)
-    if [ -z "$mico_pid" ] || ! tr '\0' '\n' < /proc/$mico_pid/environ 2>/dev/null | grep -q 'LD_PRELOAD=/data/xiaoai-hook/libxiaodu_ubus_hook.so'; then
+    if [ -z "$mico_pid" ] || ! tr '\0' '\n' < /proc/$mico_pid/environ 2>/dev/null | grep -q 'LD_PRELOAD=/data/xiaoai-hook/libxiaoai_ubus_hook.so'; then
         /etc/init.d/mico_aivs_lab restart
     fi
 fi

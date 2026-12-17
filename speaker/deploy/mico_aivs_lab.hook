@@ -15,7 +15,7 @@ start_service() {
     mico_aivs_log "start_service"
     procd_open_instance
     procd_set_param command /usr/bin/mico_aivs_lab
-    procd_set_param env LD_PRELOAD=/data/xiaoai-hook/libxiaodu_ubus_hook.so XIAODU_UBUS_HOOK_SENDTO=1
+    procd_set_param env LD_PRELOAD=/data/xiaoai-hook/libxiaoai_ubus_hook.so XIAODU_UBUS_HOOK_SENDTO=1
     procd_set_param stdout 0
     procd_set_param stderr 0
     procd_set_param respawn 3600 5 0

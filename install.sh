@@ -18,7 +18,7 @@ BIN=target/aarch64-unknown-linux-musl/release/xiaoai-agent
 
 echo "== 部署钩子 =="
 spk "mkdir -p /data/xiaoai-hook /data/xiaoai-agent"
-send /data/xiaoai-hook/libxiaodu_ubus_hook.so 644 < speaker/ubus_hook/libxiaodu_ubus_hook.so
+send /data/xiaoai-hook/libxiaoai_ubus_hook.so 644 < speaker/ubus_hook/libxiaoai_ubus_hook.so
 send /data/xiaoai-hook/mico_aivs_lab.hook 755 < speaker/deploy/mico_aivs_lab.hook
 
 echo "== 部署 agent =="
