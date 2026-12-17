@@ -108,4 +108,17 @@ fn record_history(path: &str, user: &str, reply: &str, latency_s: f64, pt: u64, 
     if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
         let _ = writeln!(f, "{entry}");
     }
+    // 只保留最近 1000 条
+    if let Ok(content) = std::fs::read_to_string(path) {
+        let lines: Vec<&str> = content.lines().collect();
+        if lines.len() > 1000 {
+            let keep = lines[lines.len() - 1000..].join("
+") + "
+";
+            let tmp = format!("{path}.tmp");
+            if std::fs::write(&tmp, keep).is_ok() {
+                let _ = std::fs::rename(&tmp, path);
+            }
+        }
+    }
 }
