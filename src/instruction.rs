@@ -50,7 +50,7 @@ pub fn monitor<F: FnMut(&Heard)>(mut on_text: F) {
             if let Some((dialog, text)) = parse_recognize(line.trim()) {
                 if dialog != last_dialog && !text.is_empty() {
                     last_dialog = dialog.clone();
-                    let native_done = collect_native_done(&dialog, &mut offset);
+                    let native_done = collect_native_done(&dialog, &mut offset, &mut partial);
                     on_text(&Heard { text, native_done });
                 }
             }
@@ -113,10 +113,22 @@ pub fn speak(text: &str) {
 
 /// 识别后短暂收集同 dialog 的 Toast：带 disclaimer 说明是米家
 /// 手动控制/场景，原厂云端已执行，agent 只需确认。
-fn collect_native_done(dialog: &str, offset: &mut u64) -> Option<String> {
+fn collect_native_done(dialog: &str, offset: &mut u64, partial: &mut String) -> Option<String> {
     let deadline = std::time::Instant::now() + Duration::from_millis(1500);
-    let mut partial = String::new();
-    while std::time::Instant::now() < deadline {
+    loop {
+        while let Some(pos) = partial.find('\n') {
+            let line: String = partial.drain(..=pos).collect();
+            let Ok(v) = serde_json::from_str::<Value>(line.trim()) else { continue };
+            if v["header"]["dialog_id"].as_str() == Some(dialog)
+                && v["header"]["name"].as_str() == Some("Toast")
+                && v["payload"]["disclaimer"].is_string()
+            {
+                return Some(v["payload"]["text"].as_str().unwrap_or("好了").to_string());
+            }
+        }
+        if std::time::Instant::now() >= deadline {
+            break;
+        }
         std::thread::sleep(Duration::from_millis(50));
         let Ok(mut f) = std::fs::File::open(INSTRUCTION_LOG) else { continue };
         let len = f.metadata().map(|m| m.len()).unwrap_or(0);
@@ -132,20 +144,6 @@ fn collect_native_done(dialog: &str, offset: &mut u64) -> Option<String> {
         }
         *offset = len;
         partial.push_str(&buf);
-        while let Some(pos) = partial.find('\n') {
-            let line: String = partial.drain(..=pos).collect();
-            let Ok(v) = serde_json::from_str::<Value>(line.trim()) else { continue };
-            if v["header"]["dialog_id"].as_str() != Some(dialog) {
-                continue;
-            }
-            if v["header"]["name"].as_str() == Some("Toast")
-                && v["payload"]["disclaimer"].is_string()
-            {
-                return Some(
-                    v["payload"]["text"].as_str().unwrap_or("好了").to_string(),
-                );
-            }
-        }
     }
     None
 }
