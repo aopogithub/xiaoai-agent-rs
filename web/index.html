@@ -100,6 +100,15 @@
     <section class="page" id="page-speaker">
       <header class="page-head"><h1>设置</h1></header>
       <div class="card">
+        <div class="card-title">系统提示词</div>
+        <textarea id="promptText" rows="8" style="width:100%;box-sizing:border-box"></textarea>
+        <div class="row">
+          <button onclick="savePrompt()">保存提示词</button>
+          <button class="gray" onclick="resetPrompt()">恢复默认</button>
+          <span id="promptMsg" class="mut"></span>
+        </div>
+      </div>
+      <div class="card">
         <div class="card-title">控制台账号</div>
         <label class="lbl">原密码</label><input id="oldPw" type="password">
         <label class="lbl">新密码</label><input id="newPw" type="password">

@@ -37,7 +37,13 @@ impl Agent {
 
     pub fn reply(&mut self, user_text: &str) -> String {
         let user_text = user_text.split("\n注意：").next().unwrap_or("").trim();
-        let mut system = SYSTEM_PROMPT.to_string();
+        // 每轮重读配置，控制台改提示词/模型即时生效
+        self.cfg = Config::load(
+            &std::env::var("XIAODU_CONFIG").unwrap_or_else(|_| "config.json".into()),
+        );
+        let mut system = self.cfg.system_prompt.clone()
+            .filter(|p| !p.trim().is_empty())
+            .unwrap_or_else(|| SYSTEM_PROMPT.to_string());
         if !self.memory.is_empty() {
             system.push_str("\n你记住的关于主人的事：\n");
             system.push_str(&self.memory);

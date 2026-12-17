@@ -35,6 +35,8 @@ pub struct Config {
     /// [[provider, model], ...] 按 fallback 顺序；缺省用 DEFAULT_MODELS
     #[serde(default)]
     pub models: Option<Vec<(String, String)>>,
+    #[serde(default)]
+    pub system_prompt: Option<String>,
 }
 
 pub const DEFAULT_MODELS: &[(&str, &str)] = &[

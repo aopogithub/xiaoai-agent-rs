@@ -116,7 +116,7 @@ const pageLoaders = {
   history: () => loadHistory(),
   models: () => { loadConfig(); loadProviders(); },
   memory: () => loadMemory(),
-  speaker: () => loadSpeaker(),
+  speaker: () => { loadSpeaker(); loadPrompt(); },
 };
 document.querySelectorAll('.nav button').forEach(b => {
   b.onclick = () => {
@@ -315,3 +315,17 @@ syncThemeBtn();
   const r = await j('/api/auth/status');
   if (r.authed) loadAll(); else showLogin();
 })();
+
+async function loadPrompt() {
+  const r = await api('/api/prompt');
+  if (r && r.prompt !== undefined) document.getElementById('promptText').value = r.prompt;
+}
+async function savePrompt() {
+  const prompt = document.getElementById('promptText').value;
+  const r = await api('/api/prompt', {method:'POST', body: JSON.stringify({prompt})});
+  document.getElementById('promptMsg').textContent = r && r.ok ? '已保存，下一句生效' : '保存失败';
+}
+async function resetPrompt() {
+  const r = await api('/api/prompt', {method:'POST', body: JSON.stringify({prompt:''})});
+  if (r && r.ok) { await loadPrompt(); document.getElementById('promptMsg').textContent = '已恢复默认'; }
+}

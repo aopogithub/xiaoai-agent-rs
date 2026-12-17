@@ -297,6 +297,24 @@ impl Console {
                     Err(e) => json_resp(json!({"ok": false, "error": e.to_string()})),
                 }
             }
+            (Method::Get, "/api/prompt") => {
+                let cfg = self.load_cfg();
+                json_resp(json!({
+                    "prompt": cfg["system_prompt"].as_str()
+                        .unwrap_or(crate::agent::SYSTEM_PROMPT),
+                }))
+            }
+            (Method::Post, "/api/prompt") => {
+                let prompt = body["prompt"].as_str().unwrap_or("").trim().to_string();
+                let mut cfg = self.load_cfg();
+                if prompt.is_empty() {
+                    if let Some(o) = cfg.as_object_mut() { o.remove("system_prompt"); }
+                } else {
+                    cfg["system_prompt"] = json!(prompt);
+                }
+                self.save_cfg(&cfg);
+                json_resp(json!({"ok": true}))
+            }
             (Method::Get, "/api/config") => {
                 let cfg = crate::config::Config::load(&self.config_path);
                 let available: Vec<String> = cfg
