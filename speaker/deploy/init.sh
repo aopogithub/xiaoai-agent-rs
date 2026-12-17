@@ -22,7 +22,7 @@ sleep 3
 mount -o bind /data/etc/dropbear/authorized_keys /etc/dropbear/authorized_keys
 
 # 启动 agent（崩溃自动拉起）
-cd /data/xiaodu
+cd /data/xiaoai-agent
 while true; do
     ./xiaoai-agent --serve >> agent.log 2>&1
     sleep 2
