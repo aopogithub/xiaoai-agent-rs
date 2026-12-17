@@ -122,20 +122,33 @@
     </section>
     <section class="page" id="page-music">
       <header class="page-head"><h1>音乐</h1></header>
-      <div class="card">
-        <div class="card-title" id="musicTitle">未播放</div>
-        <div class="mut" id="musicMeta"></div>
-        <div class="row" style="align-items:center;gap:10px;margin-top:12px">
-          <span class="mut" id="musicElapsed">0:00</span>
-          <progress id="musicProgress" value="0" max="100" style="flex:1"></progress>
-          <span class="mut" id="musicDuration">0:00</span>
+      <div class="card player">
+        <div class="player-top">
+          <div class="disc" id="disc"><div class="disc-hole"></div></div>
+          <div class="player-meta">
+            <div id="nowPlaying" class="now-title">未播放</div>
+            <div id="nowArtist" class="mut"></div>
+            <div id="trackPos" class="mut small"></div>
+          </div>
         </div>
-        <div class="row" style="margin-top:14px">
-          <button onclick="musicCtl('resume')">▶ 继续</button>
-          <button class="gray" onclick="musicCtl('pause')">⏸ 暂停</button>
-          <button class="gray" onclick="musicCtl('next')">⏭ 下一首</button>
-          <button class="gray" onclick="musicCtl('stop')">⏹ 停止</button>
+        <input id="seekBar" type="range" min="0" max="100" value="0" step="0.1" disabled
+          onchange="musicSeek(this.value)">
+        <div class="time-row mut">
+          <span id="elapsed">0:00</span><span id="duration">0:00</span>
         </div>
+        <div class="controls">
+          <button class="icon-btn" id="loopBtn" onclick="musicCtl('loop')" title="单曲循环">⟳</button>
+          <button class="icon-btn big" id="prevBtn" onclick="musicCtl('prev')" title="上一首">⏮</button>
+          <button class="play-main" id="toggleBtn" onclick="musicCtl('toggle')" title="播放/暂停">▶</button>
+          <button class="icon-btn big" id="nextBtn" onclick="musicCtl('next')" title="下一首">⏭</button>
+          <button class="icon-btn" id="stopBtn" onclick="musicCtl('stop')" title="停止">■</button>
+        </div>
+        <div class="row">
+          <input id="musicQuery" class="grow" placeholder="歌名或歌手，留空随机播放"
+            onkeydown="if(event.key==='Enter')musicCtl('play')">
+          <button onclick="musicCtl('play')">点播</button>
+        </div>
+        <div id="musicMsg" class="mut msg"></div>
       </div>
     </section>
     <section class="page" id="page-speaker">

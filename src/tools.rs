@@ -50,7 +50,11 @@ pub fn run_tool(name: &str, args: &Value) -> String {
     match name {
         "exec" => run_exec(args["command"].as_str().unwrap_or("")),
         "play_music" => crate::music::play_music(args["query"].as_str().unwrap_or("")),
-        "set_loop" => "[点歌模块尚未接入]".to_string(),
+        "set_loop" => { *crate::music::LOOP.lock().unwrap() =
+            args["enabled"].as_bool().unwrap_or(false);
+            if args["enabled"].as_bool().unwrap_or(false) {
+                "已开启单曲循环。".to_string()
+            } else { "已关闭单曲循环。".to_string() } }
         _ => "[未知工具]".to_string(),
     }
 }

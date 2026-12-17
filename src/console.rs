@@ -310,8 +310,15 @@ impl Console {
                 json_resp(crate::music::status())
             }
             (Method::Post, "/api/music/control") => {
-                crate::music::control(body["action"].as_str().unwrap_or(""));
-                json_resp(json!({"ok": true}))
+                let action = body["action"].as_str().unwrap_or("");
+                let msg = match action {
+                    "play" => crate::music::play_query(
+                        body["query"].as_str().unwrap_or("")),
+                    "seek" => { crate::music::seek(
+                        body["offset"].as_u64().unwrap_or(0)); String::new() }
+                    _ => { crate::music::control(action); String::new() }
+                };
+                json_resp(json!({"ok": true, "msg": msg}))
             }
             (Method::Get, "/api/enabled") => {
                 let cfg = self.load_cfg();

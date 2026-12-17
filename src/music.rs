@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use std::sync::Mutex;
 /// 当前播放（本地曲库）：(歌名, 歌手, 时长秒, 开始时间戳)
-pub static CURRENT: Mutex<Option<(String, String, u64, u64)>> = Mutex::new(None);
+pub static CURRENT: Mutex<Option<(String, String, u64, u64, String)>> = Mutex::new(None);
+pub static LOOP: Mutex<bool> = Mutex::new(false);
 
 fn now_s() -> u64 {
     std::time::SystemTime::now()
@@ -126,7 +127,8 @@ pub fn play_music(query: &str) -> String {
             if play_url(&url) {
                 let dur = song["duration"].as_u64().unwrap_or(0);
                 *CURRENT.lock().unwrap() =
-                    Some((title.to_string(), artist.to_string(), dur, now_s()));
+                    Some((title.to_string(), artist.to_string(), dur, now_s(),
+                      song["id"].as_str().unwrap_or("").to_string()));
                 return format!("正在播放{artist}的《{title}》。");
             }
         }
@@ -152,10 +154,10 @@ pub fn status() -> Value {
     }
     let cur = CURRENT.lock().unwrap().clone();
     match cur {
-        Some((title, artist, dur, started)) => json!({
+        Some((title, artist, dur, started, _)) => json!({
             "playing": playing, "title": title, "artist": artist,
             "duration": dur, "elapsed": now_s().saturating_sub(started).min(dur),
-            "source": "本地曲库",
+            "source": "本地曲库", "loop": *LOOP.lock().unwrap(),
         }),
         None => json!({"playing": playing, "title": "", "artist": "",
                        "duration": 0, "elapsed": 0, "source": ""}),
@@ -174,6 +176,29 @@ pub fn control(action: &str) {
             *CURRENT.lock().unwrap() = None;
         }
         "next" => forward_native("下一首"),
+        "prev" => forward_native("上一首"),
+        "toggle" => {
+            let st = status();
+            control(if st["playing"].as_bool().unwrap_or(false) { "pause" } else { "resume" });
+        }
+        "loop" => { let mut l = LOOP.lock().unwrap(); *l = !*l; }
         _ => {}
+    }
+}
+
+pub fn play_query(query: &str) -> String { play_music(query) }
+
+pub fn seek(offset: u64) {
+    let cur = CURRENT.lock().unwrap().clone();
+    if let Some((title, artist, dur, _, id)) = cur {
+        if let Some((base, user, pass)) = nav_cfg() {
+            let url = format!(
+                "{base}/rest/stream?id={}&u={}&p={}&v=1.16.1&c=xiaoai-agent&format=mp3&maxBitRate=192&timeOffset={offset}",
+                urlenc(&id), urlenc(&user), urlenc(&pass));
+            if play_url(&url) {
+                *CURRENT.lock().unwrap() =
+                    Some((title, artist, dur, now_s().saturating_sub(offset), id));
+            }
+        }
     }
 }

@@ -138,15 +138,16 @@ function fmtUptime(s) {
 /* ---------- 总览 ---------- */
 async function loadStatus() {
   const s = await j('/api/status');
+  try { const m = await j('/api/music/status'); window._musicCard = m.title ? '《' + m.title + '》' : '未播放'; } catch(e) {}
   if (!s.ok) return;
   document.getElementById('stats').innerHTML = [
     ['运行时间', fmtUptime(s.uptime_s)],
     ['主模型', s.primary || '-'],
-    ['备用模型', s.fallback || '-'],
+    ['音乐', window._musicCard || '未播放'],
     ['长期记忆', s.memory_lines + ' 条'],
     ['今日 Token', s.tokens ? (s.tokens.today_prompt + s.tokens.today_completion).toLocaleString() : '-'],
     ['累计 Token', s.tokens ? (s.tokens.total_prompt + s.tokens.total_completion).toLocaleString() : '-'],
-  ].map(([k, v]) => `<div class="card stat"><div class="stat-v">${esc(v)}</div><div class="lbl">${k}</div></div>`).join('');
+  ].map(([k, v]) => `<div class="card stat"${k === '音乐' ? ' style="cursor:pointer" onclick="document.querySelector('[data-page=music]').click()"' : ''}><div class="stat-v">${esc(v)}</div><div class="lbl">${k}</div></div>`).join('');
 }
 /* ---------- 对话历史 ---------- */
 let histCur = 1, histPages = 1, histKeyword = '';
@@ -438,4 +439,36 @@ async function loadMusic(){
   pr.value=m.duration?Math.min(100,m.elapsed/m.duration*100):0;
 }
 async function musicCtl(a){await post("/api/music/control",{action:a});setTimeout(loadMusic,600);}
+setInterval(()=>{if(document.getElementById("page-music").classList.contains("active"))loadMusic();},2000);
+
+function fmtT(s){s=Math.floor(s||0);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+let musicDur=0;
+async function loadMusic(){
+  const m=await j("/api/music/status");
+  musicDur=m.duration||0;
+  document.getElementById("nowPlaying").textContent=m.title?("《"+m.title+"》"):"未播放";
+  document.getElementById("nowArtist").textContent=m.artist||"";
+  document.getElementById("trackPos").textContent=m.title?((m.source||"")+(m.playing?" · 播放中":" · 已暂停")):"";
+  document.getElementById("elapsed").textContent=fmtT(m.elapsed);
+  document.getElementById("duration").textContent=fmtT(m.duration);
+  const bar=document.getElementById("seekBar");
+  const pct=m.duration?Math.min(100,m.elapsed/m.duration*100):0;
+  bar.value=pct; bar.style.setProperty("--fill",pct+"%");
+  bar.disabled=!m.title;
+  document.getElementById("disc").classList.toggle("spinning",!!m.playing);
+  document.getElementById("toggleBtn").textContent=m.playing?"⏸":"▶";
+  document.getElementById("loopBtn").classList.toggle("on",!!m.loop);
+}
+async function musicCtl(a){
+  const body={action:a};
+  if(a==="play")body.query=document.getElementById("musicQuery").value.trim();
+  const r=await post("/api/music/control",body);
+  if(r.msg)document.getElementById("musicMsg").textContent=r.msg;
+  setTimeout(loadMusic,700);
+}
+async function musicSeek(pct){
+  if(!musicDur)return;
+  await post("/api/music/control",{action:"seek",offset:Math.floor(musicDur*pct/100)});
+  setTimeout(loadMusic,700);
+}
 setInterval(()=>{if(document.getElementById("page-music").classList.contains("active"))loadMusic();},2000);
