@@ -147,7 +147,7 @@ async function loadStatus() {
     ['长期记忆', s.memory_lines + ' 条'],
     ['今日 Token', s.tokens ? (s.tokens.today_prompt + s.tokens.today_completion).toLocaleString() : '-'],
     ['累计 Token', s.tokens ? (s.tokens.total_prompt + s.tokens.total_completion).toLocaleString() : '-'],
-  ].map(([k, v]) => `<div class="card stat"${k === '音乐' ? ' style="cursor:pointer" onclick="document.querySelector(&quot;[data-page=music]&quot;).click()"' : ''}><div class="stat-v">${esc(v)}</div><div class="lbl">${k}</div></div>`).join('');
+  ].map(([k, v]) => `<div class="card stat"${({音乐:'music',主模型:'models',长期记忆:'memory'}[k] ? ' style="cursor:pointer" onclick="document.querySelector(&quot;[data-page='+({音乐:'music',主模型:'models',长期记忆:'memory'}[k])+']&quot;).click()"' : '')}><div class="stat-v">${esc(v)}</div><div class="lbl">${k}</div></div>`).join('');
 }
 /* ---------- 对话历史 ---------- */
 let histCur = 1, histPages = 1, histKeyword = '';
