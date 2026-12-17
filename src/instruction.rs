@@ -4,7 +4,13 @@
 use serde_json::Value;
 use std::io::{Read, Seek, SeekFrom};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+
+/// 原厂流式播报是否进行中。mico 的 TTS 是全局单例状态，
+/// agent 合成与原厂流式重叠时原厂音频会写进 agent 的文件，
+/// 合成前必须等原厂流式结束。
+static NATIVE_STREAMING: AtomicBool = AtomicBool::new(false);
 
 pub const INSTRUCTION_LOG: &str = "/tmp/mico_aivs_lab/instruction.log";
 
@@ -47,6 +53,11 @@ pub fn monitor<F: FnMut(&Heard)>(mut on_text: F) {
         partial.push_str(&buf);
         while let Some(pos) = partial.find('\n') {
             let line: String = partial.drain(..=pos).collect();
+            if line.contains("\"SpeakStream\"") || line.contains("\"name\":\"Speak\"") {
+                NATIVE_STREAMING.store(true, Ordering::Relaxed);
+            } else if line.contains("FinishSpeakStream") {
+                NATIVE_STREAMING.store(false, Ordering::Relaxed);
+            }
             if let Some((dialog, text)) = parse_recognize(line.trim()) {
                 if dialog != last_dialog && !text.is_empty() {
                     last_dialog = dialog.clone();
@@ -88,6 +99,14 @@ fn parse_recognize(line: &str) -> Option<(String, String)> {
 /// 不能用 play=1：播报走 mico_aivs_lab 进程的 player_play_url，
 /// 会被钩子 suppress 误伤；agent 进程不在钩子范围内。
 pub fn speak(text: &str) {
+    // 等原厂流式播报结束再合成，避免音频串进 agent 文件（最多 5 秒）
+    let t0 = std::time::Instant::now();
+    while NATIVE_STREAMING.load(Ordering::Relaxed) && t0.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    if t0.elapsed() > Duration::from_millis(100) {
+        eprintln!("waited native stream {:?}", t0.elapsed());
+    }
     // 合成前掐断原厂流式播报：mico TTS 全局状态共享，
     // 不掐断原厂音频会写进 agent 合成文件
     stop_native_tts();
