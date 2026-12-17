@@ -6,6 +6,12 @@
 -> 本程序请求 LLM -> 原厂 TTS 播报。
 家电/闹钟/提醒走原厂执行+原厂播报。不再需要桥接器、client 和外部主机。
 
+## 控制台
+
+![总览](docs/console-overview.png)
+
+![设置](docs/console-settings.png)
+
 ## 安装
 
 前置：音箱已刷 OH2P 补丁固件、SSH 已开。SSH 进音箱执行一条命令：
