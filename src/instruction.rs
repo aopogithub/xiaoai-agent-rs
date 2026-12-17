@@ -135,7 +135,7 @@ pub fn speak(text: &str) {
                 .unwrap_or(Value::Null);
             match info["status"].as_i64() {
                 Some(1) => seen_playing = true,
-                Some(3) if seen_playing => break,
+                Some(0) | Some(3) if seen_playing => break,
                 _ => {}
             }
         }
