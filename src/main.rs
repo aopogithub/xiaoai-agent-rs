@@ -40,15 +40,17 @@ fn main() {
             // 家电/场景原厂云端已执行，agent 只确认，不走 LLM
             let reply = match &heard.native_done {
                 Some(done) => {
-                    eprintln!("native done: {done}");
-                    if done.is_empty() { "好了".to_string() } else { done.clone() }
+                    eprintln!("native pass, agent silent");
+                    done.clone()
                 }
                 None => agent.reply(text),
             };
             eprintln!("reply: {reply}");
             record_history(&history_path, text, &reply, t0.elapsed().as_secs_f64());
             if !reply.is_empty() {
+                if !reply.is_empty() {
                 instruction::speak(&reply);
+            }
             }
         });
         return;
