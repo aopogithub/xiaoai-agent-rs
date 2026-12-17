@@ -1004,14 +1004,32 @@ static int find_blob_string_attr(const struct blob_attr *msg, const char *key,
     return 0;
 }
 
+static int get_ubus_dialog_id(const struct blob_attr *msg,
+                              const char **dialog, u32 *dialog_len)
+{
+    if (!find_blob_string_attr(msg, "dialog_id", dialog, dialog_len))
+        return 0;
+    return *dialog_len > 0;
+}
+
 static int is_allowed_ubus_dialog(const struct blob_attr *msg)
 {
     const char *dialog = 0;
     u32 dialog_len = 0;
 
-    if (!find_blob_string_attr(msg, "dialog_id", &dialog, &dialog_len))
+    if (!get_ubus_dialog_id(msg, &dialog, &dialog_len))
         return 0;
     return is_allowed_dialog(dialog, dialog_len);
+}
+
+static int is_user_ubus_dialog(const struct blob_attr *msg)
+{
+    const char *dialog = 0;
+    u32 dialog_len = 0;
+
+    if (!get_ubus_dialog_id(msg, &dialog, &dialog_len))
+        return 0;
+    return is_user_dialog(dialog, dialog_len);
 }
 
 static void open_log(void)
@@ -1319,6 +1337,8 @@ int ubus_invoke_fd(void *ctx, u32 obj, const char *method,
 
     get_object_name(obj, object_name, sizeof(object_name));
     suppressed = should_suppress(object_name, method);
+    if (suppressed && !is_user_ubus_dialog(msg))
+        suppressed = 0;
     if (suppressed && is_allowed_ubus_dialog(msg))
         suppressed = 0;
     decode_message(msg, fields, sizeof(fields));

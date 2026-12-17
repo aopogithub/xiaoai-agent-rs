@@ -1,7 +1,7 @@
 # 原厂播放拦截钩子（xiaoai-agent-rs）
 
 目标：在 `mico_aivs_lab` 进程内部观察原厂小爱发出的 ubus / shell 命令，
-并无条件吞掉原厂播放/TTS 命令，由 xiaoai-agent-rs 接管对话与播报。
+并按对话来源隔离原厂播放/TTS 命令，由 xiaoai-agent-rs 接管对话与播报。
 
 当前行为：
 
@@ -21,8 +21,11 @@
     状态，agent 独占该状态机，不再依赖时序等待。
 - `mico_aivs_lab` 发往 `mediaplayer` 的 `player_play*` 调用
   （`player_play_url`、`player_play_music`、`player_play_operation`）
-  一律会被吞掉：不执行真实 ubus 调用，直接返回成功，并在日志中记为
-  `suppress obj=...`，不再检查 `/tmp` 下的 flag。
+  按 ubus 参数里的 `dialog_id` 判断：
+  - 属于 `SpeechRecognizer.*` 记录的用户对话且未命中 `/tmp/xiaodu_allow_dialog` 时，
+    不执行真实 ubus 调用，直接返回成功，并在日志中记为 `suppress obj=...`。
+  - 不在用户对话记录里的内部 `dialog_id`（包括 agent 重新发起的指令）放行，
+    调用真实 `ubus_invoke_fd`，日志记为 `invoke obj=...`。
 - 非观测模式下同时吞掉 `mico_aivs_lab` 对 `/tmp/tts/` 下流式 FIFO 的
   `write` / `fwrite`，作为原厂 `SpeakStream` 音频通道的兜底（日志记为
   `suppress write ...`）。
@@ -37,8 +40,8 @@
 - 家电/闹钟/提醒类指令放行：钩子每次 suppress 前读取
   `/tmp/xiaodu_allow_dialog`，对 `player_play*` 从 ubus 参数取 `dialog_id`，
   对 `/tmp/tts/tts_<dialog_id>_<ts>_<us>.mp3` 从路径取 `dialog_id`，与标记内容
-  逐字节完全一致时放行，否则照常吞掉。标记不删除，dialog_id 每次唯一，
-  旧标记不会匹配新指令。
+  逐字节完全一致时放行；其余用户对话的 `player_play*` 照常吞掉，内部 dialog
+  按上面的隔离规则放行。标记不删除，dialog_id 每次唯一，旧标记不会匹配新指令。
 - 不拦截 `sendto` 控制帧，也不拦截 `mibrain` / `miio` / `alarm` 等业务调用。
 - 钩子只对 `mico_aivs_lab` 生效，不影响 xiaoai-agent-rs 自己发起的
   `mibrain text_to_speech` / `mediaplayer` 调用。
