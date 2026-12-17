@@ -272,6 +272,7 @@ impl Console {
                     "fallback": models.get(1).map(|(p, m)| format!("{p}/{m}")),
                     "memory_lines": mem.lines().filter(|l| !l.trim().is_empty()).count(),
                     "tokens": token_stats(&self.history_path),
+                    "sys": sys_stats(),
                 }))
             }
             (Method::Get, "/api/history") => {
@@ -506,17 +507,24 @@ fn token_stats(path: &str) -> Value {
         format!("{:04}-{:02}-{:02}", y, m + 1, rem + 1)
     };
     let (mut tp, mut tc, mut ap, mut ac) = (0u64, 0u64, 0u64, 0u64);
+    let mut daily_map: std::collections::BTreeMap<String, u64> = Default::default();
     if let Ok(content) = std::fs::read_to_string(path) {
         for line in content.lines() {
             let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
             let pt = v["prompt_tokens"].as_u64().unwrap_or(0);
             let ct = v["completion_tokens"].as_u64().unwrap_or(0);
             ap += pt; ac += ct;
-            if v["time"].as_str().map(|t| t.starts_with(&today)).unwrap_or(false) {
-                tp += pt; tc += ct;
+            if let Some(t) = v["time"].as_str() {
+                if t.starts_with(&today) { tp += pt; tc += ct; }
+                if t.len() >= 10 {
+                    *daily_map.entry(t[..10].to_string()).or_default() += pt + ct;
+                }
             }
         }
     }
+    let daily: Vec<Value> = daily_map.into_iter().rev().take(30).collect::<Vec<_>>()
+        .into_iter().rev()
+        .map(|(d, t)| json!({"date": d, "tokens": t})).collect();
     // 累计优先读独立计数器，没有则用历史汇总兜底
     let (ap, ac) = std::fs::read_to_string(format!("{path}.tokens"))
         .ok()
@@ -524,5 +532,49 @@ fn token_stats(path: &str) -> Value {
         .map(|v| (v["prompt"].as_u64().unwrap_or(ap), v["completion"].as_u64().unwrap_or(ac)))
         .unwrap_or((ap, ac));
     json!({"today_prompt": tp, "today_completion": tc,
-           "total_prompt": ap, "total_completion": ac})
+           "total_prompt": ap, "total_completion": ac,
+           "daily": daily})
+}
+
+fn sys_stats() -> Value {
+    use std::sync::Mutex;
+    static LAST: Mutex<Option<(u64, u64)>> = Mutex::new(None);
+    let cpu_pct = (|| -> Option<f64> {
+        let stat = std::fs::read_to_string("/proc/stat").ok()?;
+        let line = stat.lines().next()?;
+        let nums: Vec<u64> = line.split_whitespace().skip(1)
+            .filter_map(|x| x.parse().ok()).collect();
+        if nums.len() < 4 { return None; }
+        let idle = nums[3] + nums.get(4).copied().unwrap_or(0);
+        let total: u64 = nums.iter().sum();
+        let mut last = LAST.lock().ok()?;
+        let pct = match *last {
+            Some((lt, li)) if total > lt => {
+                let dt = (total - lt) as f64;
+                let di = (idle - li) as f64;
+                Some(((dt - di) / dt * 100.0).clamp(0.0, 100.0))
+            }
+            _ => None,
+        };
+        *last = Some((total, idle));
+        pct
+    })().unwrap_or(0.0);
+    let (mut mem_total, mut mem_avail) = (0u64, 0u64);
+    if let Ok(info) = std::fs::read_to_string("/proc/meminfo") {
+        for line in info.lines() {
+            if let Some(v) = line.strip_prefix("MemTotal:") {
+                mem_total = v.split_whitespace().next().and_then(|x| x.parse().ok()).unwrap_or(0);
+            }
+            if let Some(v) = line.strip_prefix("MemAvailable:") {
+                mem_avail = v.split_whitespace().next().and_then(|x| x.parse().ok()).unwrap_or(0);
+            }
+        }
+    }
+    let mem_pct = if mem_total > 0 {
+        (mem_total - mem_avail) as f64 / mem_total as f64 * 100.0
+    } else { 0.0 };
+    json!({"cpu_pct": (cpu_pct * 10.0).round() / 10.0,
+           "mem_pct": (mem_pct * 10.0).round() / 10.0,
+           "mem_used_mb": (mem_total - mem_avail) / 1024,
+           "mem_total_mb": mem_total / 1024})
 }

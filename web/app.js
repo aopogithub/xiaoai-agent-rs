@@ -341,3 +341,67 @@ async function saveExceptions() {
   const r = await post("/api/exceptions", {exceptions});
   document.getElementById('excMsg').textContent = r && r.ok ? '已保存，下一句生效' : '保存失败';
 }
+
+/* ---------- 图表 ---------- */
+const sysHist = [];
+let sysTimer = null;
+function drawBars(id, data) {
+  const c = document.getElementById(id); if (!c) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = 160;
+  c.width = w * dpr; c.height = h * dpr;
+  const x = c.getContext('2d'); x.scale(dpr, dpr);
+  const dark = document.documentElement.dataset.theme !== 'light';
+  x.fillStyle = dark ? '#8b93a7' : '#667085'; x.font = '10px sans-serif';
+  if (!data.length) { x.fillText('暂无数据', 8, 20); return; }
+  const max = Math.max(...data.map(d => d.tokens), 1);
+  const bw = Math.max(2, (w - 40) / data.length - 2);
+  data.forEach((d, i) => {
+    const bh = (h - 40) * d.tokens / max;
+    x.fillStyle = '#4f8cff';
+    x.fillRect(30 + i * (bw + 2), h - 24 - bh, bw, bh);
+  });
+  x.fillStyle = dark ? '#8b93a7' : '#667085';
+  x.fillText(max.toLocaleString(), 2, 12);
+  x.fillText(data[0].date.slice(5), 30, h - 8);
+  const last = data[data.length - 1].date.slice(5);
+  x.fillText(last, w - 34, h - 8);
+}
+function drawSys() {
+  const c = document.getElementById('sysChart'); if (!c) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = 160;
+  c.width = w * dpr; c.height = h * dpr;
+  const x = c.getContext('2d'); x.scale(dpr, dpr);
+  const dark = document.documentElement.dataset.theme !== 'light';
+  x.strokeStyle = dark ? '#2a2f3d' : '#e4e7ec';
+  [0.25, 0.5, 0.75].forEach(f => {
+    x.beginPath(); x.moveTo(30, h * f); x.lineTo(w - 4, h * f); x.stroke();
+  });
+  x.fillStyle = dark ? '#8b93a7' : '#667085'; x.font = '10px sans-serif';
+  x.fillText('100%', 0, 12); x.fillText('0%', 8, h - 8);
+  const line = (key, color) => {
+    x.strokeStyle = color; x.lineWidth = 1.6; x.beginPath();
+    sysHist.forEach((p, i) => {
+      const px = 30 + (w - 36) * i / 59;
+      const py = h - 16 - (h - 32) * Math.min(p[key], 100) / 100;
+      i ? x.lineTo(px, py) : x.moveTo(px, py);
+    });
+    x.stroke();
+  };
+  line('cpu', '#4f8cff'); line('mem', '#f2994a');
+  x.fillStyle = '#4f8cff'; x.fillText('CPU', 34, 12);
+  x.fillStyle = '#f2994a'; x.fillText('内存', 64, 12);
+}
+async function pollSys() {
+  if (currentPage !== 'overview') return;
+  const s = await j('/api/status');
+  if (!s.ok || !s.sys) return;
+  sysHist.push({cpu: s.sys.cpu_pct, mem: s.sys.mem_pct});
+  if (sysHist.length > 60) sysHist.shift();
+  drawSys();
+  document.getElementById('sysInfo').textContent =
+    `CPU ${s.sys.cpu_pct}% · 内存 ${s.sys.mem_pct}%（${s.sys.mem_used_mb}/${s.sys.mem_total_mb} MB）`;
+  if (s.tokens && s.tokens.daily) drawBars('tokenChart', s.tokens.daily);
+}
+setInterval(pollSys, 2000);

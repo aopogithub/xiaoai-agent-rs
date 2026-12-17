@@ -36,6 +36,15 @@
     <section class="page active" id="page-overview">
       <header class="page-head"><h1>总览</h1></header>
       <div class="stats" id="stats"></div>
+      <div class="card">
+        <div class="card-title">Token 消耗（近 30 天）</div>
+        <canvas id="tokenChart" height="160" style="width:100%"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title">CPU / 内存（实时）</div>
+        <canvas id="sysChart" height="160" style="width:100%"></canvas>
+        <div class="mut" id="sysInfo"></div>
+      </div>
     </section>
     <section class="page" id="page-history">
       <header class="page-head"><h1>对话历史</h1></header>
