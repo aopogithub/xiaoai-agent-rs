@@ -317,15 +317,15 @@ syncThemeBtn();
 })();
 
 async function loadPrompt() {
-  const r = await api('/api/prompt');
+  const r = await j("/api/prompt");
   if (r && r.prompt !== undefined) document.getElementById('promptText').value = r.prompt;
 }
 async function savePrompt() {
   const prompt = document.getElementById('promptText').value;
-  const r = await api('/api/prompt', {method:'POST', body: JSON.stringify({prompt})});
+  const r = await post("/api/prompt", {prompt});
   document.getElementById('promptMsg').textContent = r && r.ok ? '已保存，下一句生效' : '保存失败';
 }
 async function resetPrompt() {
-  const r = await api('/api/prompt', {method:'POST', body: JSON.stringify({prompt:''})});
+  const r = await post("/api/prompt", {prompt:""});
   if (r && r.ok) { await loadPrompt(); document.getElementById('promptMsg').textContent = '已恢复默认'; }
 }
