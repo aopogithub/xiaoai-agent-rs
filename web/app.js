@@ -147,7 +147,7 @@ async function loadStatus() {
     ['长期记忆', s.memory_lines + ' 条'],
     ['今日 Token', s.tokens ? (s.tokens.today_prompt + s.tokens.today_completion).toLocaleString() : '-'],
     ['累计 Token', s.tokens ? (s.tokens.total_prompt + s.tokens.total_completion).toLocaleString() : '-'],
-  ].map(([k, v]) => `<div class="card stat"${({音乐:'music',主模型:'models',长期记忆:'memory'}[k] ? ' style="cursor:pointer" onclick="document.querySelector(&quot;[data-page='+({音乐:'music',主模型:'models',长期记忆:'memory'}[k])+']&quot;).click()"' : '')}><div class="stat-v">${esc(v)}</div><div class="lbl">${k}</div></div>`).join('');
+  ].map(([k, v]) => `<div class="card stat"${({音乐:'music',主模型:'models',长期记忆:'memory',运行时间:'speaker'}[k] ? ' style="cursor:pointer" onclick="goPage(&quot;'+({音乐:'music',主模型:'models',长期记忆:'memory',运行时间:'speaker'}[k])+'&quot;)"' : '')}><div class="stat-v">${esc(v)}</div><div class="lbl">${k}</div></div>`).join('');
 }
 /* ---------- 对话历史 ---------- */
 let histCur = 1, histPages = 1, histKeyword = '';
@@ -487,4 +487,13 @@ async function saveNav(){
   document.getElementById("navMsg").textContent=r.ok?"已保存":"保存失败";
   document.getElementById("navPass").value="";
   loadNav();
+}
+
+function goPage(name){
+  currentPage=name;
+  document.querySelectorAll(".nav button").forEach(b=>
+    b.classList.toggle("active",b.dataset.page===name));
+  document.querySelectorAll(".page").forEach(pg=>pg.classList.remove("active"));
+  document.getElementById("page-"+name).classList.add("active");
+  if(pageLoaders[name])pageLoaders[name]();
 }

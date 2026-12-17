@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<button id="gearBtn" onclick="goPage('speaker')" title="设置">⚙️</button>
 <button id="themeBtn" onclick="toggleTheme()" title="切换明暗主题">☀️</button>
 <div id="loginMask" class="login-mask" style="display:none">
   <div class="card login-card">
@@ -39,11 +40,10 @@
     </div>
     <nav class="nav">
       <button data-page="overview" class="active"><span class="ico">◆</span>总览</button>
+      <button data-page="music"><span class="ico">♪</span>音乐</button>
       <button data-page="history"><span class="ico">☰</span>对话历史</button>
       <button data-page="models"><span class="ico">◎</span>模型配置</button>
       <button data-page="memory"><span class="ico">✎</span>长期记忆</button>
-      <button data-page="music"><span class="ico">♪</span>音乐</button>
-      <button data-page="speaker"><span class="ico">⚙</span>设置</button>
     </nav>
   </aside>
   <main class="main">
