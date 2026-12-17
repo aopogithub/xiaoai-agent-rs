@@ -46,7 +46,7 @@ fn main() {
                 }
                 None => {
                     let r = agent.reply(text);
-                    if r.contains("[闭嘴]") {
+                    if r.contains("[闭嘴]") || r.contains("[原厂已处理]") {
                         eprintln!("llm chose silence");
                         String::new()
                     } else { r }
