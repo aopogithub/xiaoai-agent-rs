@@ -120,10 +120,25 @@ pub fn speak(text: &str) {
         Ok(o) => eprintln!("play: {}", String::from_utf8_lossy(&o.stdout).trim()),
         Err(e) => eprintln!("play failed: {e}"),
     }
-    // 播放是异步流式写入，估算播完后删标记（约 4 字/秒 + 5 秒余量）
-    let wait = 5 + text.chars().count() as u64 / 4;
+    // 轮询播放状态，确定停止后删标记（status: 1=播放中 3=停止）
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(wait));
+        let mut seen_playing = false;
+        for _ in 0..240 {
+            std::thread::sleep(Duration::from_millis(500));
+            let out = Command::new("ubus")
+                .args(["call", "mediaplayer", "player_get_play_status"])
+                .output();
+            let Ok(out) = out else { continue };
+            let v: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+            let info: Value = v["info"].as_str()
+                .and_then(|s| serde_json::from_str(s).ok())
+                .unwrap_or(Value::Null);
+            match info["status"].as_i64() {
+                Some(1) => seen_playing = true,
+                Some(3) if seen_playing => break,
+                _ => {}
+            }
+        }
         let _ = std::fs::remove_file("/tmp/xiaodu_agent_tts");
     });
 }
