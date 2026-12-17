@@ -99,16 +99,15 @@ fn parse_recognize(line: &str) -> Option<(String, String)> {
 /// 不能用 play=1：播报走 mico_aivs_lab 进程的 player_play_url，
 /// 会被钩子 suppress 误伤；agent 进程不在钩子范围内。
 pub fn speak(text: &str) {
-    // 等原厂流式播报结束再合成，避免音频串进 agent 文件（最多 5 秒）
+    // 等原厂流式播报结束再合成，避免音频串进 agent 文件（最多 5 秒）。
+    // 直接查 instruction.log 尾：监听线程此时被本回复阻塞，标记更新不了。
     let t0 = std::time::Instant::now();
-    while NATIVE_STREAMING.load(Ordering::Relaxed) && t0.elapsed() < Duration::from_secs(5) {
+    while native_streaming() && t0.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(50));
     }
     if t0.elapsed() > Duration::from_millis(100) {
         eprintln!("waited native stream {:?}", t0.elapsed());
     }
-    // 合成前掐断原厂流式播报：mico TTS 全局状态共享，
-    // 不掐断原厂音频会写进 agent 合成文件
     stop_native_tts();
     let payload = serde_json::json!({"text": text, "save": 1}).to_string();
     let mut out = String::new();
@@ -201,4 +200,20 @@ fn stop_native_tts() {
         .args(["-t", "1", "call", "pnshelper", "event_notify",
                "{\"src\":3,\"event\":6}"])
         .output();
+}
+
+/// instruction.log 尾部最后一个流式事件是否为未结束的 SpeakStream
+fn native_streaming() -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open("/tmp/mico_aivs_lab/instruction.log") else {
+        return false;
+    };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let start = len.saturating_sub(65536);
+    if f.seek(SeekFrom::Start(start)).is_err() { return false; }
+    let mut buf = String::new();
+    if f.read_to_string(&mut buf).is_err() { return false; }
+    let last_speak = buf.rfind("\"SpeakStream\"").unwrap_or(0);
+    let last_finish = buf.rfind("FinishSpeakStream").unwrap_or(0);
+    last_speak > last_finish
 }
