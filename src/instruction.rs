@@ -103,6 +103,7 @@ pub fn speak(text: &str) {
         eprintln!("tts no path: {out}");
         return;
     };
+    stop_native_tts();
     let url = format!("http://localhost:8888/{path}");
     let payload = serde_json::json!({
         "url": url, "type": 1, "media": "mibrain",
@@ -156,9 +157,14 @@ fn collect_native_done(dialog: &str, offset: &mut u64, partial: &mut String) -> 
 /// 停掉原厂流式 TTS（SpeakStream 不走 player_play_url，钩子吞不住）。
 /// 桥接器验证过的方法：mediaplayer stop media=mibrain。
 pub fn stop_native_tts() {
+    // 无 media 的 stop 立即静音流式 TTS；pnshelper event 6 结束原厂会话
     let _ = Command::new("ubus")
-        .args(["call", "mediaplayer", "player_play_operation",
-               "{\"action\":\"stop\",\"media\":\"mibrain\"}"])
+        .args(["-t", "1", "call", "mediaplayer", "player_play_operation",
+               "{\"action\":\"stop\"}"])
+        .output();
+    let _ = Command::new("ubus")
+        .args(["-t", "1", "call", "pnshelper", "event_notify",
+               "{\"src\":3,\"event\":6}"])
         .output();
 }
 
