@@ -143,6 +143,8 @@ async function loadStatus() {
     ['主模型', s.primary || '-'],
     ['备用模型', s.fallback || '-'],
     ['长期记忆', s.memory_lines + ' 条'],
+    ['今日 Token', s.tokens ? (s.tokens.today_prompt + s.tokens.today_completion).toLocaleString() : '-'],
+    ['累计 Token', s.tokens ? (s.tokens.total_prompt + s.tokens.total_completion).toLocaleString() : '-'],
   ].map(([k, v]) => `<div class="card stat"><div class="stat-v">${esc(v)}</div><div class="lbl">${k}</div></div>`).join('');
 }
 /* ---------- 对话历史 ---------- */

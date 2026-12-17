@@ -271,6 +271,7 @@ impl Console {
                     "primary": models.first().map(|(p, m)| format!("{p}/{m}")),
                     "fallback": models.get(1).map(|(p, m)| format!("{p}/{m}")),
                     "memory_lines": mem.lines().filter(|l| !l.trim().is_empty()).count(),
+                    "tokens": token_stats(&self.history_path),
                 }))
             }
             (Method::Get, "/api/history") => {
@@ -484,4 +485,38 @@ fn urldecode(s: &str) -> String {
 
 pub fn sha256_hex(s: &str) -> String {
     hex(&Sha256::digest(s.as_bytes()))
+}
+
+fn token_stats(path: &str) -> Value {
+    let today = {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64 + 8 * 3600;
+        let days = now.div_euclid(86400);
+        let (mut y, mut rem) = (1970, days);
+        loop {
+            let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+            let dy = if leap { 366 } else { 365 };
+            if rem < dy { break; }
+            rem -= dy; y += 1;
+        }
+        let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+        let mdays = [31, if leap {29} else {28}, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        let mut m = 0;
+        while rem >= mdays[m] { rem -= mdays[m]; m += 1; }
+        format!("{:04}-{:02}-{:02}", y, m + 1, rem + 1)
+    };
+    let (mut tp, mut tc, mut ap, mut ac) = (0u64, 0u64, 0u64, 0u64);
+    if let Ok(content) = std::fs::read_to_string(path) {
+        for line in content.lines() {
+            let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+            let pt = v["prompt_tokens"].as_u64().unwrap_or(0);
+            let ct = v["completion_tokens"].as_u64().unwrap_or(0);
+            ap += pt; ac += ct;
+            if v["time"].as_str().map(|t| t.starts_with(&today)).unwrap_or(false) {
+                tp += pt; tc += ct;
+            }
+        }
+    }
+    json!({"today_prompt": tp, "today_completion": tc,
+           "total_prompt": ap, "total_completion": ac})
 }

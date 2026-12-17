@@ -20,6 +20,9 @@ pub const SYSTEM_PROMPT: &str = concat!(
 
 pub struct Agent {
     cfg: Config,
+    pub last_prompt_tokens: u64,
+    pub last_completion_tokens: u64,
+    pub last_model: String,
     /// (role, content) 对话历史，只留最近 HISTORY_KEEP 条
     history: Vec<(String, String)>,
     memory: String,
@@ -33,7 +36,7 @@ impl Agent {
         .unwrap_or_default()
         .trim()
         .to_string();
-        Agent { cfg, history: Vec::new(), memory }
+        Agent { cfg, history: Vec::new(), memory, last_prompt_tokens: 0, last_completion_tokens: 0, last_model: String::new() }
     }
 
     pub fn reply(&mut self, user_text: &str) -> String {
@@ -58,6 +61,8 @@ impl Agent {
         messages.push(json!({"role": "user", "content": user_text}));
         trim_context(&mut messages);
 
+        self.last_prompt_tokens = 0;
+        self.last_completion_tokens = 0;
         let mut reply = String::new();
         for _ in 0..=MAX_TOOL_ROUNDS {
             let r = match llm::call_llm(&self.cfg, &messages) {
@@ -68,6 +73,9 @@ impl Agent {
                     break;
                 }
             };
+            self.last_prompt_tokens += r.prompt_tokens;
+            self.last_completion_tokens += r.completion_tokens;
+            self.last_model = r.model_used.clone();
             let msg = r.message;
             let tool_calls = msg["tool_calls"].as_array().cloned().unwrap_or_default();
             if tool_calls.is_empty() {

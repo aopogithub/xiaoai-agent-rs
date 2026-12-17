@@ -46,7 +46,7 @@ fn main() {
                 None => agent.reply(text),
             };
             eprintln!("reply: {reply}");
-            record_history(&history_path, text, &reply, t0.elapsed().as_secs_f64());
+            record_history(&history_path, text, &reply, t0.elapsed().as_secs_f64(), agent.last_prompt_tokens, agent.last_completion_tokens, &agent.last_model);
             if !reply.is_empty() {
                 if !reply.is_empty() {
                 instruction::speak(&reply);
@@ -79,7 +79,7 @@ fn main() {
     }
 }
 
-fn record_history(path: &str, user: &str, reply: &str, latency_s: f64) {
+fn record_history(path: &str, user: &str, reply: &str, latency_s: f64, pt: u64, ct: u64, model: &str) {
     use std::io::Write;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
@@ -100,8 +100,9 @@ fn record_history(path: &str, user: &str, reply: &str, latency_s: f64) {
     let time = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
         y, m + 1, rem + 1, secs / 3600, secs % 3600 / 60, secs % 60);
     let entry = serde_json::json!({
-        "time": time, "user": user, "reply": reply, "model": "rust",
-        "prompt_tokens": 0, "completion_tokens": 0,
+        "time": time, "user": user, "reply": reply,
+        "model": if model.is_empty() { "native" } else { model },
+        "prompt_tokens": pt, "completion_tokens": ct,
         "latency_s": (latency_s * 10.0).round() / 10.0, "tools": [],
     });
     if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
