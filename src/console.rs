@@ -5,7 +5,7 @@ use hmac::{Hmac, Mac};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::io::Read;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tiny_http::{Header, Method, Response, Server};
 
@@ -156,16 +156,29 @@ impl Console {
     }
 
     pub fn serve(self, port: u16) {
-        let server = Server::http(format!("0.0.0.0:{port}")).expect("console bind");
+        let server = Arc::new(Server::http(format!("0.0.0.0:{port}")).expect("console bind"));
         eprintln!("console on :{port}");
-        for mut req in server.incoming_requests() {
+        let this = Arc::new(self);
+        for _ in 0..4 {
+            let server = server.clone();
+            let this = this.clone();
+            std::thread::spawn(move || {
+                for req in server.incoming_requests() {
+                    this.handle_req(req);
+                }
+            });
+        }
+        loop { std::thread::sleep(std::time::Duration::from_secs(3600)); }
+    }
+
+    fn handle_req(&self, mut req: tiny_http::Request) {
             let url = req.url().to_string();
             let (path, query) = match url.split_once('?') {
                 Some((p, q)) => (p.to_string(), q.to_string()),
                 None => (url.clone(), String::new()),
             };
             let mut body = String::new();
-            let _ = req.as_reader().read_to_string(&mut body);
+            let _ = req.as_reader().take(65536).read_to_string(&mut body);
             let body_json: Value = serde_json::from_str(&body).unwrap_or_else(|_| json!({}));
             let (status, ctype, payload, extra) =
                 self.handle(req.method(), &path, &query, &body_json, &req);
@@ -175,8 +188,7 @@ impl Console {
             for (k, v) in extra {
                 resp = resp.with_header(Header::from_bytes(k.as_bytes(), v.as_bytes()).unwrap());
             }
-            let _ = req.respond(resp);
-        }
+        let _ = req.respond(resp);
     }
 
     fn handle(
