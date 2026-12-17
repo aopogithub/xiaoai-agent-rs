@@ -58,6 +58,11 @@ fn main() {
             eprintln!("heard: {text}");
             let t0 = std::time::Instant::now();
             // 家电/场景原厂云端已执行，agent 只确认，不走 LLM
+            let cfg = config::Config::load(&config_path());
+            if !cfg.enabled {
+                eprintln!("agent disabled, native xiaoai");
+                return;
+            }
             let reply = match &heard.native_done {
                 Some(done) => {
                     eprintln!("native pass, agent silent");

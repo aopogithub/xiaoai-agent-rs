@@ -172,3 +172,15 @@ fn looks_like_home(text: &str) -> bool {
 
 
 
+
+/// 开/关钩子：关=卸载 bind mount 并重启原厂语音服务（无 LD_PRELOAD），
+/// 恢复原厂小爱；开=重新挂载钩子启动脚本并重启。
+pub fn set_hook_enabled(enabled: bool) {
+    let script = if enabled {
+        "mount --bind /data/xiaoai-hook/mico_aivs_lab.hook /etc/init.d/mico_aivs_lab; /etc/init.d/mico_aivs_lab restart"
+    } else {
+        "umount /etc/init.d/mico_aivs_lab 2>/dev/null; /etc/init.d/mico_aivs_lab restart"
+    };
+    eprintln!("set_hook_enabled {enabled}");
+    let _ = Command::new("sh").args(["-c", script]).output();
+}

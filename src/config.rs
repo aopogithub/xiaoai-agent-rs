@@ -30,6 +30,9 @@ impl Provider {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Config {
+    /// 总开关：关=去掉钩子+不走 LLM，恢复原厂小爱
+    #[serde(default = "default_true")]
+    pub enabled: bool,
     #[serde(default)]
     pub providers: HashMap<String, Provider>,
     /// [[provider, model], ...] 按 fallback 顺序；缺省用 DEFAULT_MODELS
@@ -76,3 +79,5 @@ impl Config {
             .collect()
     }
 }
+
+fn default_true() -> bool { true }

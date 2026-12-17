@@ -116,7 +116,7 @@ const pageLoaders = {
   history: () => loadHistory(),
   models: () => { loadConfig(); loadProviders(); },
   memory: () => loadMemory(),
-  speaker: () => { loadSpeaker(); loadPrompt(); loadExceptions(); },
+  speaker: () => { loadEnabled(); loadSpeaker(); loadPrompt(); loadExceptions(); },
 };
 document.querySelectorAll('.nav button').forEach(b => {
   b.onclick = () => {
@@ -420,3 +420,8 @@ pollSys();
 setInterval(pollSys, 2000);
 
 async function extractMemory(){toast("提炼中…");const r=await post("/api/memory/extract",{});toast(r.ok?("提炼完成，新增 "+r.added+" 条"):("提炼失败："+r.error));loadMemory();}
+
+let agentEnabled=true;
+async function loadEnabled(){const r=await j("/api/enabled");agentEnabled=r.enabled!==false;renderEnabled();}
+function renderEnabled(){const b=document.getElementById("enabledBtn");if(b)b.textContent=agentEnabled?"已开启（点击关闭，恢复原厂）":"已关闭（点击开启助手）";}
+async function toggleEnabled(){const r=await post("/api/enabled",{enabled:!agentEnabled});agentEnabled=r.enabled;renderEnabled();toast(agentEnabled?"助手已开启":"已恢复原厂小爱");}

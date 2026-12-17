@@ -122,6 +122,11 @@
     <section class="page" id="page-speaker">
       <header class="page-head"><h1>设置</h1></header>
       <div class="card">
+        <div class="card-title">助手开关</div>
+        <div class="mut" style="margin-bottom:8px">关闭后去掉钩子、不走 LLM，恢复原厂小爱功能。开启后恢复助手。</div>
+        <div class="row"><button id="enabledBtn" onclick="toggleEnabled()">加载中…</button></div>
+      </div>
+      <div class="card">
         <div class="card-title">系统提示词</div>
         <textarea id="promptText" rows="8" style="width:100%;box-sizing:border-box"></textarea>
         <div class="row">

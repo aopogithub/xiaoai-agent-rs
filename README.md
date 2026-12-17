@@ -19,3 +19,8 @@
 
 aarch64-unknown-linux-musl 静态二进制：`sh build.sh`
 （需 rustup target add aarch64-unknown-linux-musl，apt install gcc-aarch64-linux-gnu）
+
+## 助手开关
+
+控制台「设置」页有助手开关，默认开启。关闭后去掉钩子、不走 LLM，
+恢复原厂小爱功能；重新开启即恢复助手。切换会重启原厂语音服务，约几秒。

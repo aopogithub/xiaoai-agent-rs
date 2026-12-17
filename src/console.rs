@@ -306,6 +306,18 @@ impl Console {
                     Err(e) => json_resp(json!({"ok": false, "error": e})),
                 }
             }
+            (Method::Get, "/api/enabled") => {
+                let cfg = self.load_cfg();
+                json_resp(json!({"enabled": cfg["enabled"].as_bool().unwrap_or(true)}))
+            }
+            (Method::Post, "/api/enabled") => {
+                let enabled = body["enabled"].as_bool().unwrap_or(true);
+                let mut cfg = self.load_cfg();
+                cfg["enabled"] = json!(enabled);
+                self.save_cfg(&cfg);
+                std::thread::spawn(move || crate::instruction::set_hook_enabled(enabled));
+                json_resp(json!({"ok": true, "enabled": enabled}))
+            }
             (Method::Get, "/api/prompt") => {
                 let cfg = self.load_cfg();
                 json_resp(json!({
