@@ -120,16 +120,29 @@ pub fn speak(text: &str) {
 /// 识别后短暂收集同 dialog 的 Toast：带 disclaimer 说明是米家
 /// 手动控制/场景，原厂云端已执行，agent 只需确认。
 fn collect_native_done(dialog: &str, offset: &mut u64, partial: &mut String) -> Option<String> {
-    let deadline = std::time::Instant::now() + Duration::from_millis(1500);
+    let deadline = std::time::Instant::now() + Duration::from_millis(2500);
+    let mut alert_seen = false;
     loop {
         while let Some(pos) = partial.find('\n') {
             let line: String = partial.drain(..=pos).collect();
             let Ok(v) = serde_json::from_str::<Value>(line.trim()) else { continue };
-            if v["header"]["dialog_id"].as_str() == Some(dialog)
-                && v["header"]["name"].as_str() == Some("Toast")
-                && v["payload"]["disclaimer"].is_string()
-            {
+            if v["header"]["dialog_id"].as_str() != Some(dialog) {
+                continue;
+            }
+            let name = v["header"]["name"].as_str().unwrap_or("");
+            if name == "Toast" && v["payload"]["disclaimer"].is_string() {
                 return Some(v["payload"]["text"].as_str().unwrap_or("好了").to_string());
+            }
+            // 闹钟/提醒：原厂 SetAlert 已执行，Speak 是确认语
+            if name == "SetAlert" || name == "DeleteAlert" {
+                alert_seen = true;
+            }
+            if alert_seen && name == "Speak" {
+                if let Some(t) = v["payload"]["text"].as_str() {
+                    if !t.is_empty() {
+                        return Some(t.to_string());
+                    }
+                }
             }
         }
         if std::time::Instant::now() >= deadline {
@@ -173,6 +186,7 @@ fn looks_like_home(text: &str) -> bool {
         "灯", "空调", "窗帘", "电视", "风扇", "插座", "开关", "扫地",
         "热水器", "加湿器", "净化器", "门锁", "摄像头", "温度", "亮度",
         "打开", "关闭", "关掉", "开启", "调到", "调高", "调低",
+        "闹钟", "提醒", "叫醒", "叫我", "定时",
     ];
     KEYS.iter().any(|k| text.contains(k))
 }
