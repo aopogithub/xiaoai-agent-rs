@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 pub const MAX_TOOL_ROUNDS: usize = 5;
 pub const CONTEXT_CHAR_BUDGET: usize = 16000;
-pub const HISTORY_KEEP: usize = 8;
+pub const HISTORY_KEEP: usize = 16;
 
 pub const SYSTEM_PROMPT: &str = concat!(
     "你是主人范傲的语音助手，通过小爱音箱对话，运行在音箱上。",
