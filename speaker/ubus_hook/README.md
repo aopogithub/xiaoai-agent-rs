@@ -6,6 +6,19 @@
 当前行为：
 
 - 所有调用照常记录到日志。
+- 在 `aivs::Instruction::build` 入口按 `dialog_id` 隔离原厂 TTS 与 agent TTS：
+  - 钩子从 `SpeechRecognizer.*` 指令记录用户对话的 `dialog_id`。
+  - 对同一 `dialog_id` 下的 `SpeechSynthesizer.*` 指令（`Speak`、`SpeakStream`、
+    `FinishSpeakStream` 等），若与 `/tmp/xiaodu_allow_dialog` 不匹配，则不调用真实
+    `Instruction::build`，直接返回 0，让原厂指令在进入 `TTSHandle` 全局状态机前消失。
+  - agent 的 `mibrain text_to_speech` 也会生成 `SpeechSynthesizer.Speak`，但它使用新的
+    内部 `dialog_id`，没有对应的 `SpeechRecognizer` 指令；钩子据此放行，避免误伤
+    agent TTS。
+  - 原厂家电/闹钟/提醒对话的 `dialog_id` 与 `/tmp/xiaodu_allow_dialog` 精确一致时，
+    `SpeechSynthesizer.*` 同样放行。
+  - `XIAODU_UBUS_HOOK_OBSERVE=1` 时只记录不丢弃。
+  - 这样在普通对话中，原厂不再碰 `TTSHandle` 的全局 `streaming_path_` / `streaming_fd_`
+    状态，agent 独占该状态机，不再依赖时序等待。
 - `mico_aivs_lab` 发往 `mediaplayer` 的 `player_play*` 调用
   （`player_play_url`、`player_play_music`、`player_play_operation`）
   一律会被吞掉：不执行真实 ubus 调用，直接返回成功，并在日志中记为
@@ -29,6 +42,9 @@
 - 不拦截 `sendto` 控制帧，也不拦截 `mibrain` / `miio` / `alarm` 等业务调用。
 - 钩子只对 `mico_aivs_lab` 生效，不影响 xiaoai-agent-rs 自己发起的
   `mibrain text_to_speech` / `mediaplayer` 调用。
+- 说明：这里隔离的是云端对话 TTS（`SpeechSynthesizer.*`）。其它服务直接调用
+  `mibrain text_to_speech` 仍会共用 `mico_aivs_lab` 的全局 `TTSHandle`；如果未来需要
+  与 agent 播报真正并发，需要另做 TTS 状态实例隔离或绕开 mico TTS。
 
 ## 钩子范围
 
@@ -46,6 +62,14 @@
 
 日志默认写到音箱的 `/tmp/xiaodu_ubus_hook.log`，可用 `XIAODU_UBUS_LOG` 覆盖。
 钩子只在 `/proc/self/exe` 为 `mico_aivs_lab` 时生效，不会影响其子进程。
+
+隔离日志示例：
+
+```text
+suppress instruction ns=SpeechSynthesizer name=Speak dialog=<用户 dialog_id>
+allow instruction ns=SpeechSynthesizer name=Speak dialog=<内部 dialog_id> reason=internal
+allow instruction ns=SpeechSynthesizer name=Speak dialog=<用户 dialog_id> reason=allow_dialog
+```
 
 ## 流式播报观测结论（ROM 1.62.41）
 

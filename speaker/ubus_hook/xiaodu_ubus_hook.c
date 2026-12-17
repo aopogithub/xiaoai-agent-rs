@@ -24,10 +24,16 @@
 #define MAX_SENDTO_LINES 5000
 #define MAX_IO_LINES 5000
 #define MAX_TTS_SUPPRESS_LOGS 16
+#define MAX_INSTRUCTION_LOGS 32
 #define MAX_FIELDS 1400
 #define MAX_LINE 2048
+#define MAX_INSTRUCTION_SCAN 262144
+#define MAX_USER_DIALOGS 64
+#define MAX_DIALOG_ID 64
 #define AGENT_TTS_MARKER "/tmp/xiaodu_agent_tts"
 #define ALLOW_DIALOG_MARKER "/tmp/xiaodu_allow_dialog"
+#define INSTRUCTION_BUILD_SYMBOL \
+    "_ZN4aivs11Instruction5buildERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERSt10shared_ptrIS0_E"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -58,6 +64,7 @@ typedef ssize (*write_fn)(int fd, const void *buf, usize count);
 typedef u32 (*fwrite_fn)(const void *ptr, u32 size, u32 nmemb,
                          void *stream);
 typedef int (*fileno_fn)(void *stream);
+typedef int (*instruction_build_fn)(const void *json, void *out);
 
 extern void *dlsym(void *handle, const char *symbol);
 extern int open(const char *path, int flags, ...);
@@ -82,6 +89,7 @@ static sendto_fn real_sendto;
 static write_fn real_write;
 static fwrite_fn real_fwrite;
 static fileno_fn real_fileno;
+static instruction_build_fn real_instruction_build;
 
 static int target_process;
 static int log_sendto;
@@ -92,11 +100,13 @@ static u32 log_count;
 static u32 sendto_count;
 static u32 io_count;
 static u32 tts_suppress_count;
+static u32 instruction_log_count;
 static volatile int init_lock;
 static volatile int initialized;
 static volatile int object_lock;
 static volatile int log_lock;
 static volatile int resolving_write;
+static volatile int dialog_lock;
 
 struct object_entry {
     u32 id;
@@ -105,6 +115,15 @@ struct object_entry {
 
 static struct object_entry objects[MAX_OBJECTS];
 static int object_count;
+
+struct dialog_entry {
+    char id[MAX_DIALOG_ID];
+    u32 len;
+};
+
+static struct dialog_entry user_dialogs[MAX_USER_DIALOGS];
+static u32 user_dialog_count;
+static u32 user_dialog_next;
 
 static void spin_lock(volatile int *lock)
 {
@@ -242,6 +261,349 @@ static int is_allowed_tts_dialog_path(const char *path)
     if (!prev_us || prev_us <= start)
         return 0;
     return is_allowed_dialog(start, (u32)(prev_us - start));
+}
+
+static int str_eq_lit(const char *s, u32 len, const char *lit)
+{
+    u32 i = 0;
+
+    if (!s || !lit)
+        return 0;
+    while (lit[i]) {
+        if (i >= len || s[i] != lit[i])
+            return 0;
+        i++;
+    }
+    return i == len;
+}
+
+static void remember_user_dialog(const char *dialog, u32 len)
+{
+    u32 i;
+
+    if (!dialog || len == 0 || len >= MAX_DIALOG_ID)
+        return;
+    spin_lock(&dialog_lock);
+    for (i = 0; i < user_dialog_count; i++) {
+        if (user_dialogs[i].len == len &&
+            __builtin_memcmp(user_dialogs[i].id, dialog, len) == 0) {
+            spin_unlock(&dialog_lock);
+            return;
+        }
+    }
+    i = user_dialog_next;
+    __builtin_memcpy(user_dialogs[i].id, dialog, len);
+    user_dialogs[i].id[len] = 0;
+    user_dialogs[i].len = len;
+    user_dialog_next = (i + 1) % MAX_USER_DIALOGS;
+    if (user_dialog_count < MAX_USER_DIALOGS)
+        user_dialog_count++;
+    spin_unlock(&dialog_lock);
+}
+
+static int is_user_dialog(const char *dialog, u32 len)
+{
+    u32 i;
+    int found = 0;
+
+    if (!dialog || len == 0)
+        return 0;
+    spin_lock(&dialog_lock);
+    for (i = 0; i < user_dialog_count; i++) {
+        if (user_dialogs[i].len == len &&
+            __builtin_memcmp(user_dialogs[i].id, dialog, len) == 0) {
+            found = 1;
+            break;
+        }
+    }
+    spin_unlock(&dialog_lock);
+    return found;
+}
+
+static void json_skip_ws(const char *s, u32 len, u32 *pos)
+{
+    while (*pos < len) {
+        char c = s[*pos];
+        if (c == ' ' || c == '\t' || c == '\n' || c == '\r')
+            (*pos)++;
+        else
+            break;
+    }
+}
+
+static int json_decode_string(const char *s, u32 len, u32 *pos,
+                              char *out, u32 cap, u32 *out_len)
+{
+    u32 p = *pos;
+    u32 n = 0;
+
+    if (!s || p >= len || s[p] != '"')
+        return 0;
+    p++;
+    while (p < len) {
+        unsigned char c = (unsigned char)s[p++];
+        if (c == '"') {
+            if (out && cap > 0)
+                out[n < cap ? n : cap - 1] = 0;
+            if (out_len)
+                *out_len = n;
+            *pos = p;
+            return 1;
+        }
+        if (c == '\\') {
+            unsigned char e;
+            if (p >= len)
+                return 0;
+            e = (unsigned char)s[p++];
+            if (e == '"' || e == '\\' || e == '/') {
+                c = e;
+            } else if (e == 'b') {
+                c = '\b';
+            } else if (e == 'f') {
+                c = '\f';
+            } else if (e == 'n') {
+                c = '\n';
+            } else if (e == 'r') {
+                c = '\r';
+            } else if (e == 't') {
+                c = '\t';
+            } else if (e == 'u') {
+                u32 cp = 0;
+                int i;
+                if (p + 4 > len)
+                    return 0;
+                for (i = 0; i < 4; i++) {
+                    char h = s[p++];
+                    cp <<= 4;
+                    if (h >= '0' && h <= '9')
+                        cp |= (u32)(h - '0');
+                    else if (h >= 'a' && h <= 'f')
+                        cp |= (u32)(h - 'a' + 10);
+                    else if (h >= 'A' && h <= 'F')
+                        cp |= (u32)(h - 'A' + 10);
+                    else
+                        return 0;
+                }
+                c = cp < 0x80 ? (unsigned char)cp : '?';
+            } else {
+                return 0;
+            }
+        }
+        if (out && n < cap)
+            out[n] = (char)c;
+        n++;
+    }
+    return 0;
+}
+
+static int json_skip_value(const char *s, u32 len, u32 *pos, int depth)
+{
+    u32 p = *pos;
+    char c;
+
+    if (depth > 16)
+        return 0;
+    json_skip_ws(s, len, &p);
+    if (p >= len)
+        return 0;
+    c = s[p];
+    if (c == '"') {
+        if (!json_decode_string(s, len, &p, 0, 0, 0))
+            return 0;
+    } else if (c == '{') {
+        p++;
+        json_skip_ws(s, len, &p);
+        if (p < len && s[p] == '}') {
+            p++;
+        } else {
+            for (;;) {
+                json_skip_ws(s, len, &p);
+                if (!json_decode_string(s, len, &p, 0, 0, 0))
+                    return 0;
+                json_skip_ws(s, len, &p);
+                if (p >= len || s[p] != ':')
+                    return 0;
+                p++;
+                if (!json_skip_value(s, len, &p, depth + 1))
+                    return 0;
+                json_skip_ws(s, len, &p);
+                if (p >= len)
+                    return 0;
+                if (s[p] == ',') {
+                    p++;
+                    continue;
+                }
+                if (s[p] == '}') {
+                    p++;
+                    break;
+                }
+                return 0;
+            }
+        }
+    } else if (c == '[') {
+        p++;
+        json_skip_ws(s, len, &p);
+        if (p < len && s[p] == ']') {
+            p++;
+        } else {
+            for (;;) {
+                if (!json_skip_value(s, len, &p, depth + 1))
+                    return 0;
+                json_skip_ws(s, len, &p);
+                if (p >= len)
+                    return 0;
+                if (s[p] == ',') {
+                    p++;
+                    continue;
+                }
+                if (s[p] == ']') {
+                    p++;
+                    break;
+                }
+                return 0;
+            }
+        }
+    } else if (c == 't' || c == 'f' || c == 'n') {
+        if (c == 't' && p + 4 <= len &&
+            __builtin_memcmp(s + p, "true", 4) == 0) {
+            p += 4;
+        } else if (c == 'f' && p + 5 <= len &&
+                   __builtin_memcmp(s + p, "false", 5) == 0) {
+            p += 5;
+        } else if (c == 'n' && p + 4 <= len &&
+                   __builtin_memcmp(s + p, "null", 4) == 0) {
+            p += 4;
+        } else {
+            return 0;
+        }
+    } else {
+        u32 start = p;
+        while (p < len) {
+            c = s[p];
+            if (c == ',' || c == '}' || c == ']' || c == ' ' ||
+                c == '\t' || c == '\n' || c == '\r')
+                break;
+            p++;
+        }
+        if (p == start)
+            return 0;
+    }
+    *pos = p;
+    return 1;
+}
+
+static int parse_header_object(const char *s, u32 len, u32 *pos,
+                               char *ns, u32 ns_cap, u32 *ns_len,
+                               char *name, u32 name_cap, u32 *name_len,
+                               char *dialog, u32 dialog_cap, u32 *dialog_len)
+{
+    u32 p = *pos;
+    char key[64];
+    u32 key_len;
+
+    json_skip_ws(s, len, &p);
+    if (p >= len || s[p] != '{')
+        return 0;
+    p++;
+    for (;;) {
+        json_skip_ws(s, len, &p);
+        if (p >= len)
+            return 0;
+        if (s[p] == '}') {
+            *pos = p + 1;
+            return 1;
+        }
+        if (!json_decode_string(s, len, &p, key, sizeof(key), &key_len))
+            return 0;
+        json_skip_ws(s, len, &p);
+        if (p >= len || s[p] != ':')
+            return 0;
+        p++;
+        json_skip_ws(s, len, &p);
+        if (str_eq_lit(key, key_len, "namespace")) {
+            if (!json_decode_string(s, len, &p, ns, ns_cap, ns_len))
+                return 0;
+        } else if (str_eq_lit(key, key_len, "name")) {
+            if (!json_decode_string(s, len, &p, name, name_cap, name_len))
+                return 0;
+        } else if (str_eq_lit(key, key_len, "dialog_id")) {
+            if (!json_decode_string(s, len, &p, dialog, dialog_cap,
+                                    dialog_len))
+                return 0;
+        } else if (!json_skip_value(s, len, &p, 1)) {
+            return 0;
+        }
+        json_skip_ws(s, len, &p);
+        if (p >= len)
+            return 0;
+        if (s[p] == ',') {
+            p++;
+            continue;
+        }
+        if (s[p] == '}') {
+            *pos = p + 1;
+            return 1;
+        }
+        return 0;
+    }
+}
+
+static int parse_instruction_header(const char *s, u32 len,
+                                    char *ns, u32 ns_cap, u32 *ns_len,
+                                    char *name, u32 name_cap, u32 *name_len,
+                                    char *dialog, u32 dialog_cap,
+                                    u32 *dialog_len)
+{
+    u32 p = 0;
+    char key[64];
+    u32 key_len;
+    int found_header = 0;
+
+    if (!s || len == 0)
+        return 0;
+    json_skip_ws(s, len, &p);
+    if (p >= len || s[p] != '{')
+        return 0;
+    p++;
+    for (;;) {
+        json_skip_ws(s, len, &p);
+        if (p >= len)
+            return 0;
+        if (s[p] == '}') {
+            p++;
+            break;
+        }
+        if (!json_decode_string(s, len, &p, key, sizeof(key), &key_len))
+            return 0;
+        json_skip_ws(s, len, &p);
+        if (p >= len || s[p] != ':')
+            return 0;
+        p++;
+        json_skip_ws(s, len, &p);
+        if (str_eq_lit(key, key_len, "header")) {
+            if (!parse_header_object(s, len, &p,
+                                     ns, ns_cap, ns_len,
+                                     name, name_cap, name_len,
+                                     dialog, dialog_cap, dialog_len))
+                return 0;
+            found_header = 1;
+        } else if (!json_skip_value(s, len, &p, 1)) {
+            return 0;
+        }
+        json_skip_ws(s, len, &p);
+        if (p >= len)
+            return 0;
+        if (s[p] == ',') {
+            p++;
+            continue;
+        }
+        if (s[p] == '}') {
+            p++;
+            break;
+        }
+        return 0;
+    }
+    return found_header;
 }
 
 static int should_suppress(const char *object_name, const char *method)
@@ -708,6 +1070,33 @@ static void log_line(const char *line)
     spin_unlock(&log_lock);
 }
 
+static void log_instruction_action(const char *action,
+                                   const char *ns, u32 ns_len,
+                                   const char *name, u32 name_len,
+                                   const char *dialog, u32 dialog_len,
+                                   const char *reason)
+{
+    char line[MAX_LINE];
+    u32 pos = 0;
+    u32 log_no = __atomic_add_fetch(&instruction_log_count, 1,
+                                    __ATOMIC_RELAXED);
+
+    if (log_no > MAX_INSTRUCTION_LOGS)
+        return;
+    append_str(line, sizeof(line), &pos, action);
+    append_str(line, sizeof(line), &pos, " instruction ns=");
+    append_escaped(line, sizeof(line), &pos, ns, ns_len);
+    append_str(line, sizeof(line), &pos, " name=");
+    append_escaped(line, sizeof(line), &pos, name, name_len);
+    append_str(line, sizeof(line), &pos, " dialog=");
+    append_escaped(line, sizeof(line), &pos, dialog, dialog_len);
+    if (reason) {
+        append_str(line, sizeof(line), &pos, " reason=");
+        append_str(line, sizeof(line), &pos, reason);
+    }
+    log_line(line);
+}
+
 static void log_tts_write_suppressed(const char *op, int fd,
                                      const char *path, u32 len)
 {
@@ -740,6 +1129,8 @@ static void resolve_real_functions(void)
     real_write = (write_fn)dlsym(RTLD_NEXT, "write");
     real_fwrite = (fwrite_fn)dlsym(RTLD_NEXT, "fwrite");
     real_fileno = (fileno_fn)dlsym(RTLD_NEXT, "fileno");
+    real_instruction_build = (instruction_build_fn)dlsym(
+        RTLD_NEXT, INSTRUCTION_BUILD_SYMBOL);
 }
 
 static void ensure_initialized(void)
@@ -812,6 +1203,82 @@ static void get_object_name(u32 id, char *out, u32 cap)
         u32 pos = 0;
         append_str(out, cap, &pos, "obj");
     }
+}
+
+int xiaodu_instruction_build_hook(const void *json_obj, void *out)
+    __asm__(INSTRUCTION_BUILD_SYMBOL);
+
+int xiaodu_instruction_build_hook(const void *json_obj, void *out)
+{
+    const char *data = 0;
+    u32 data_len = 0;
+
+    ensure_initialized();
+    if (!real_instruction_build)
+        real_instruction_build = (instruction_build_fn)dlsym(
+            RTLD_NEXT, INSTRUCTION_BUILD_SYMBOL);
+    if (!target_process || !real_instruction_build)
+        return real_instruction_build
+                   ? real_instruction_build(json_obj, out) : 0;
+
+    if (json_obj) {
+        const u8 *obj = (const u8 *)json_obj;
+        __builtin_memcpy(&data, obj, sizeof(data));
+        __builtin_memcpy(&data_len, obj + sizeof(data),
+                         sizeof(data_len));
+        if (data && data_len > 0) {
+            char ns[64];
+            char name[64];
+            char dialog[MAX_DIALOG_ID];
+            u32 ns_len = 0;
+            u32 name_len = 0;
+            u32 dialog_len = 0;
+            u32 scan_len = data_len > MAX_INSTRUCTION_SCAN
+                               ? MAX_INSTRUCTION_SCAN : data_len;
+
+            ns[0] = 0;
+            name[0] = 0;
+            dialog[0] = 0;
+            if (parse_instruction_header(data, scan_len,
+                                         ns, sizeof(ns), &ns_len,
+                                         name, sizeof(name), &name_len,
+                                         dialog, sizeof(dialog),
+                                         &dialog_len)) {
+                if (str_eq_lit(ns, ns_len, "SpeechRecognizer")) {
+                    if (dialog_len > 0)
+                        remember_user_dialog(dialog, dialog_len);
+                } else if (str_eq_lit(ns, ns_len,
+                                      "SpeechSynthesizer")) {
+                    int internal_tts = !is_user_dialog(dialog, dialog_len);
+                    int allowed_dialog = is_allowed_dialog(dialog,
+                                                           dialog_len);
+
+                    if (!observe_mode && !internal_tts &&
+                        !allowed_dialog) {
+                        log_instruction_action("suppress", ns, ns_len,
+                                               name, name_len,
+                                               dialog, dialog_len, 0);
+                        return 0;
+                    }
+                    if (observe_mode) {
+                        log_instruction_action(
+                            "observe", ns, ns_len, name, name_len,
+                            dialog, dialog_len,
+                            internal_tts ? "internal"
+                                         : (allowed_dialog
+                                                ? "allow_dialog"
+                                                : "user_dialog"));
+                    } else {
+                        log_instruction_action(
+                            "allow", ns, ns_len, name, name_len,
+                            dialog, dialog_len,
+                            internal_tts ? "internal" : "allow_dialog");
+                    }
+                }
+            }
+        }
+    }
+    return real_instruction_build(json_obj, out);
 }
 
 int ubus_lookup_id(void *ctx, const char *path, u32 *id)
