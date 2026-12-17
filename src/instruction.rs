@@ -97,7 +97,7 @@ pub fn speak(text: &str) {
         {
             Ok(o) => {
                 out = String::from_utf8_lossy(&o.stdout).to_string();
-                if out.contains(""path"") { break; }
+                if out.contains(\"path\") { break; }
                 eprintln!("tts attempt {attempt}: {out}");
             }
             Err(e) => eprintln!("tts failed: {e}"),
