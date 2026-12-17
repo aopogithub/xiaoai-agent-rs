@@ -299,6 +299,13 @@ impl Console {
                     Err(e) => json_resp(json!({"ok": false, "error": e.to_string()})),
                 }
             }
+            (Method::Post, "/api/memory/extract") => {
+                let cfg = crate::config::Config::load(&self.config_path);
+                match crate::memory_extract::extract(&cfg, &self.history_path, &self.memory_path) {
+                    Ok(n) => json_resp(json!({"ok": true, "added": n})),
+                    Err(e) => json_resp(json!({"ok": false, "error": e})),
+                }
+            }
             (Method::Get, "/api/prompt") => {
                 let cfg = self.load_cfg();
                 json_resp(json!({

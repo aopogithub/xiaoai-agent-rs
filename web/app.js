@@ -418,3 +418,5 @@ async function pollSys() {
 }
 pollSys();
 setInterval(pollSys, 2000);
+
+async function extractMemory(){toast("提炼中…");const r=await post("/api/memory/extract",{});toast(r.ok?("提炼完成，新增 "+r.added+" 条"):("提炼失败："+r.error));loadMemory();}

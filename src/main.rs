@@ -4,6 +4,7 @@
 mod agent;
 mod console;
 mod instruction;
+mod memory_extract;
 mod config;
 mod llm;
 mod tools;
@@ -33,6 +34,25 @@ fn main() {
     if args.iter().any(|a| a == "--serve") {
         let history_path = std::env::var("XIAODU_HISTORY")
             .unwrap_or_else(|_| "history.jsonl".into());
+        // memory extract scheduler：每天 03:00 提炼长期记忆
+        {
+            let hp = history_path.clone();
+            std::thread::spawn(move || {
+                let mut last_day = String::new();
+                loop {
+                    let now = chrono_now();
+                    if now.1 == 3 && now.2 == 0 && last_day != now.0 {
+                        last_day = now.0.clone();
+                        let cfg = config::Config::load(&config_path());
+                        match memory_extract::extract(&cfg, &hp, &memory_path()) {
+                            Ok(n) => eprintln!("memory extract added {n}"),
+                            Err(e) => eprintln!("memory extract failed: {e}"),
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(30));
+                }
+            });
+        }
         instruction::monitor(|heard| {
             let text = &heard.text;
             eprintln!("heard: {text}");
@@ -159,4 +179,26 @@ fn record_history(path: &str, user: &str, reply: &str, latency_s: f64, pt: u64, 
             }
         }
     }
+}
+
+fn config_path() -> String {
+    std::env::var("XIAODU_CONFIG").unwrap_or_else(|_| "config.json".into())
+}
+fn memory_path() -> String {
+    std::env::var("XIAODU_MEMORY").unwrap_or_else(|_| "memory.md".into())
+}
+/// (日期字符串, 小时, 分钟) 本地时间，经 date 命令取（音箱时区）
+fn chrono_now() -> (String, u32, u32) {
+    let out = std::process::Command::new("date")
+        .arg("+%Y-%m-%d %H %M").output();
+    if let Ok(o) = out {
+        let t = String::from_utf8_lossy(&o.stdout).to_string();
+        let parts: Vec<&str> = t.split_whitespace().collect();
+        if parts.len() == 3 {
+            return (parts[0].to_string(),
+                    parts[1].parse().unwrap_or(0),
+                    parts[2].parse().unwrap_or(0));
+        }
+    }
+    (String::new(), 0, 0)
 }
