@@ -37,6 +37,9 @@ pub struct Config {
     pub models: Option<Vec<(String, String)>>,
     #[serde(default)]
     pub system_prompt: Option<String>,
+    /// 米家控制例外：含这些词的指令不放行原厂，交给 LLM
+    #[serde(default)]
+    pub native_exceptions: Option<Vec<String>>,
 }
 
 pub const DEFAULT_MODELS: &[(&str, &str)] = &[

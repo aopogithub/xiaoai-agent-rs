@@ -315,6 +315,23 @@ impl Console {
                 self.save_cfg(&cfg);
                 json_resp(json!({"ok": true}))
             }
+            (Method::Get, "/api/exceptions") => {
+                let cfg = self.load_cfg();
+                let list = cfg["native_exceptions"].as_array()
+                    .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect::<Vec<_>>())
+                    .unwrap_or_else(|| vec!["电脑".into(), "计算机".into()]);
+                json_resp(json!({"exceptions": list}))
+            }
+            (Method::Post, "/api/exceptions") => {
+                let list: Vec<String> = body["exceptions"].as_array()
+                    .map(|a| a.iter().filter_map(|v| v.as_str().map(|s| s.trim().to_string()))
+                        .filter(|s| !s.is_empty()).collect())
+                    .unwrap_or_default();
+                let mut cfg = self.load_cfg();
+                cfg["native_exceptions"] = json!(list);
+                self.save_cfg(&cfg);
+                json_resp(json!({"ok": true}))
+            }
             (Method::Get, "/api/config") => {
                 let cfg = crate::config::Config::load(&self.config_path);
                 let available: Vec<String> = cfg

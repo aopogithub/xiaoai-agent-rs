@@ -109,6 +109,15 @@
         </div>
       </div>
       <div class="card">
+        <div class="card-title">米家控制例外</div>
+        <div class="mut" style="margin-bottom:8px">含这些词的指令拦截原厂、交给小度 LLM，一行一个。家电/闹钟/提醒其余指令原厂执行+原厂播报。</div>
+        <textarea id="excText" rows="4" style="width:100%;box-sizing:border-box"></textarea>
+        <div class="row">
+          <button onclick="saveExceptions()">保存例外</button>
+          <span id="excMsg" class="mut"></span>
+        </div>
+      </div>
+      <div class="card">
         <div class="card-title">控制台账号</div>
         <label class="lbl">原密码</label><input id="oldPw" type="password">
         <label class="lbl">新密码</label><input id="newPw" type="password">

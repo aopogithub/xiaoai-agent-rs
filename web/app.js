@@ -116,7 +116,7 @@ const pageLoaders = {
   history: () => loadHistory(),
   models: () => { loadConfig(); loadProviders(); },
   memory: () => loadMemory(),
-  speaker: () => { loadSpeaker(); loadPrompt(); },
+  speaker: () => { loadSpeaker(); loadPrompt(); loadExceptions(); },
 };
 document.querySelectorAll('.nav button').forEach(b => {
   b.onclick = () => {
@@ -328,4 +328,14 @@ async function savePrompt() {
 async function resetPrompt() {
   const r = await post("/api/prompt", {prompt:""});
   if (r && r.ok) { await loadPrompt(); document.getElementById('promptMsg').textContent = '已恢复默认'; }
+}
+
+async function loadExceptions() {
+  const r = await j("/api/exceptions");
+  if (r && r.exceptions) document.getElementById('excText').value = r.exceptions.join('\n');
+}
+async function saveExceptions() {
+  const exceptions = document.getElementById('excText').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const r = await post("/api/exceptions", {exceptions});
+  document.getElementById('excMsg').textContent = r && r.ok ? '已保存，下一句生效' : '保存失败';
 }

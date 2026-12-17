@@ -187,8 +187,14 @@ pub fn stop_native_tts() {
 }
 
 fn looks_like_home(text: &str) -> bool {
-    // 电脑开关是小度的活（记忆里 pc start/stop），不能放行给原厂
-    if text.contains("电脑") || text.contains("计算机") {
+    // 米家控制例外（控制台可配）：命中则拦截原厂、交给 LLM。
+    // 未配置时默认电脑/计算机（小度的活）。
+    let cfg = crate::config::Config::load(
+        &std::env::var("XIAODU_CONFIG").unwrap_or_else(|_| "config.json".into()),
+    );
+    let exceptions = cfg.native_exceptions
+        .unwrap_or_else(|| vec!["电脑".into(), "计算机".into()]);
+    if exceptions.iter().any(|e| !e.is_empty() && text.contains(e.as_str())) {
         return false;
     }
     const KEYS: &[&str] = &[

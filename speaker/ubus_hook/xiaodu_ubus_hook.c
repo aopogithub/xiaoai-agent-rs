@@ -19,8 +19,9 @@
 #define BLOBMSG_TYPE_DOUBLE 8
 
 #define MAX_OBJECTS 64
-#define MAX_LOG_LINES 5000
-#define MAX_SENDTO_LINES 300
+#define MAX_LOG_LINES 20000
+#define MAX_SENDTO_LINES 5000
+#define MAX_IO_LINES 5000
 #define MAX_FIELDS 1400
 #define MAX_LINE 2048
 
@@ -49,29 +50,44 @@ typedef int (*system_fn)(const char *command);
 typedef void *(*popen_fn)(const char *command, const char *type);
 typedef ssize (*sendto_fn)(int fd, const void *buf, usize len, int flags,
                            const void *addr, unsigned int addrlen);
+typedef ssize (*write_fn)(int fd, const void *buf, usize count);
+typedef u32 (*fwrite_fn)(const void *ptr, u32 size, u32 nmemb,
+                         void *stream);
+typedef int (*fileno_fn)(void *stream);
 
 extern void *dlsym(void *handle, const char *symbol);
 extern int open(const char *path, int flags, ...);
 extern ssize write(int fd, const void *buf, usize count);
+extern u32 fwrite(const void *ptr, u32 size, u32 nmemb, void *stream);
 extern ssize readlink(const char *path, char *buf, usize bufsiz);
 extern int gettimeofday(struct timeval *tv, void *tz);
 extern int getpid(void);
 extern char *getenv(const char *name);
+extern long syscall(long number, ...);
+extern int getsockname(int fd, void *addr, unsigned int *addrlen);
 
 static ubus_invoke_fd_fn real_ubus_invoke_fd;
 static ubus_lookup_id_fn real_ubus_lookup_id;
 static system_fn real_system;
 static popen_fn real_popen;
 static sendto_fn real_sendto;
+static write_fn real_write;
+static fwrite_fn real_fwrite;
+static fileno_fn real_fileno;
 
 static int target_process;
 static int log_sendto;
+static int log_io;
+static int observe_mode;
 static int log_fd = -1;
 static u32 log_count;
 static u32 sendto_count;
+static u32 io_count;
 static volatile int init_lock;
 static volatile int initialized;
 static volatile int object_lock;
+static volatile int log_lock;
+static volatile int resolving_write;
 
 struct object_entry {
     u32 id;
@@ -139,6 +155,8 @@ static int c_streq(const char *a, const char *b)
 
 static int should_suppress(const char *object_name, const char *method)
 {
+    if (observe_mode)
+        return 0;
     if (!c_streq(object_name, "mediaplayer"))
         return 0;
     if (!starts_with(method, "player_play"))
@@ -235,6 +253,111 @@ static void append_escaped(char *out, u32 cap, u32 *pos, const char *s, u32 len)
             append_char(out, cap, pos, hex[c & 0xf]);
         }
     }
+}
+
+static void append_hex_preview(char *out, u32 cap, u32 *pos,
+                               const void *buf, u32 len)
+{
+    static const char hex[] = "0123456789abcdef";
+    const u8 *p = (const u8 *)buf;
+    u32 i;
+    if (!p)
+        return;
+    for (i = 0; i < len; i++) {
+        append_char(out, cap, pos, hex[p[i] >> 4]);
+        append_char(out, cap, pos, hex[p[i] & 0xf]);
+    }
+}
+
+static void format_fd_path(int fd, char *out, u32 cap)
+{
+    char proc_path[64];
+    u32 pos = 0;
+    ssize n;
+
+    append_str(proc_path, sizeof(proc_path), &pos, "/proc/self/fd/");
+    append_i32_dec(proc_path, sizeof(proc_path), &pos, fd);
+    n = readlink(proc_path, out, cap - 1);
+    if (n > 0) {
+        if (n >= (ssize)cap)
+            n = (ssize)cap - 1;
+        out[n] = 0;
+        return;
+    }
+    pos = 0;
+    append_str(out, cap, &pos, "?");
+}
+
+static int is_inet_socket(int fd)
+{
+    u8 addr[128];
+    unsigned int len = sizeof(addr);
+    u16 family;
+
+    if (getsockname(fd, addr, &len) != 0 || len < 2)
+        return 0;
+    family = (u16)addr[0] | ((u16)addr[1] << 8);
+    return family == 2 || family == 10;
+}
+
+static void append_sockaddr(char *out, u32 cap, u32 *pos,
+                            const void *addr, unsigned int addrlen)
+{
+    const u8 *p = (const u8 *)addr;
+    u16 family;
+    u32 i;
+    u32 n;
+
+    if (!p || addrlen < 2) {
+        append_str(out, cap, pos, "<null>");
+        return;
+    }
+    family = (u16)p[0] | ((u16)p[1] << 8);
+    if (family == 1) {
+        append_str(out, cap, pos, "unix:");
+        if (addrlen <= 2) {
+            append_str(out, cap, pos, "<unnamed>");
+            return;
+        }
+        n = addrlen - 2;
+        if (n > 108)
+            n = 108;
+        if (p[2] == 0) {
+            append_char(out, cap, pos, '@');
+            for (i = 1; i < n && p[2 + i]; i++) {
+                unsigned char c = p[2 + i];
+                append_char(out, cap, pos, c >= 0x20 && c != 0x7f ? (char)c : '?');
+            }
+        } else {
+            for (i = 0; i < n && p[2 + i]; i++) {
+                unsigned char c = p[2 + i];
+                if (c >= 0x20 && c != 0x7f) {
+                    append_char(out, cap, pos, (char)c);
+                } else {
+                    static const char hex[] = "0123456789abcdef";
+                    append_str(out, cap, pos, "\\x");
+                    append_char(out, cap, pos, hex[c >> 4]);
+                    append_char(out, cap, pos, hex[c & 0xf]);
+                }
+            }
+        }
+        return;
+    }
+    if (family == 2 && addrlen >= 8) {
+        append_str(out, cap, pos, "inet:");
+        append_u32_dec(out, cap, pos, p[4]);
+        append_char(out, cap, pos, '.');
+        append_u32_dec(out, cap, pos, p[5]);
+        append_char(out, cap, pos, '.');
+        append_u32_dec(out, cap, pos, p[6]);
+        append_char(out, cap, pos, '.');
+        append_u32_dec(out, cap, pos, p[7]);
+        append_char(out, cap, pos, ':');
+        append_u32_dec(out, cap, pos, read_be16(p + 2));
+        return;
+    }
+    append_str(out, cap, pos, "family=");
+    append_u32_dec(out, cap, pos, family);
 }
 
 static void decode_blob_list(const u8 *data, u32 len, char *out, u32 cap,
@@ -388,14 +511,16 @@ static void log_line(const char *line)
     u32 pos = 0;
     u32 count;
 
-    if (!target_process || log_fd < 0)
+    if (!target_process || log_fd < 0 || !real_write)
         return;
+    spin_lock(&log_lock);
     count = __atomic_add_fetch(&log_count, 1, __ATOMIC_RELAXED);
     if (count > MAX_LOG_LINES) {
         if (count == MAX_LOG_LINES + 1) {
             const char note[] = "[xiaodu-ubus-hook] log line limit reached\012";
-            write(log_fd, note, sizeof(note) - 1);
+            real_write(log_fd, note, sizeof(note) - 1);
         }
+        spin_unlock(&log_lock);
         return;
     }
 
@@ -418,9 +543,10 @@ static void log_line(const char *line)
     append_u32_dec(prefix, sizeof(prefix), &pos, (u32)getpid());
     append_str(prefix, sizeof(prefix), &pos, "] ");
 
-    write(log_fd, prefix, pos);
-    write(log_fd, line, c_strlen(line));
-    write(log_fd, "\n", 1);
+    real_write(log_fd, prefix, pos);
+    real_write(log_fd, line, c_strlen(line));
+    real_write(log_fd, "\n", 1);
+    spin_unlock(&log_lock);
 }
 
 static void resolve_real_functions(void)
@@ -430,6 +556,9 @@ static void resolve_real_functions(void)
     real_system = (system_fn)dlsym(RTLD_NEXT, "system");
     real_popen = (popen_fn)dlsym(RTLD_NEXT, "popen");
     real_sendto = (sendto_fn)dlsym(RTLD_NEXT, "sendto");
+    real_write = (write_fn)dlsym(RTLD_NEXT, "write");
+    real_fwrite = (fwrite_fn)dlsym(RTLD_NEXT, "fwrite");
+    real_fileno = (fileno_fn)dlsym(RTLD_NEXT, "fileno");
 }
 
 static void ensure_initialized(void)
@@ -442,7 +571,9 @@ static void ensure_initialized(void)
         if (target_process) {
             resolve_real_functions();
             open_log();
-            log_sendto = getenv("XIAODU_UBUS_HOOK_SENDTO") != 0;
+            observe_mode = getenv("XIAODU_UBUS_HOOK_OBSERVE") != 0;
+            log_sendto = getenv("XIAODU_UBUS_HOOK_SENDTO") != 0 || observe_mode;
+            log_io = getenv("XIAODU_UBUS_HOOK_IO") != 0 || observe_mode;
         }
         __atomic_store_n(&initialized, 1, __ATOMIC_RELEASE);
     }
@@ -609,27 +740,111 @@ ssize sendto(int fd, const void *buf, usize len, int flags,
     if (target_process && log_sendto && len > 0) {
         u32 count = __atomic_add_fetch(&sendto_count, 1, __ATOMIC_RELAXED);
         if (count <= MAX_SENDTO_LINES) {
-            static const char hex[] = "0123456789abcdef";
             char line[MAX_LINE];
+            char path[256];
             u32 pos = 0;
             u32 n = len > 32 ? 32 : (u32)len;
-            u32 i;
-            const u8 *bytes = (const u8 *)buf;
+            format_fd_path(fd, path, sizeof(path));
             append_str(line, sizeof(line), &pos, "sendto fd=");
             append_i32_dec(line, sizeof(line), &pos, fd);
             append_str(line, sizeof(line), &pos, " len=");
             append_u32_dec(line, sizeof(line), &pos, (u32)len);
             append_str(line, sizeof(line), &pos, " flags=");
             append_i32_dec(line, sizeof(line), &pos, flags);
+            append_str(line, sizeof(line), &pos, " path=");
+            append_escaped(line, sizeof(line), &pos, path, (u32)c_strlen(path));
+            append_str(line, sizeof(line), &pos, " target=");
+            append_sockaddr(line, sizeof(line), &pos, addr, addrlen);
             append_str(line, sizeof(line), &pos, " hex=");
-            for (i = 0; i < n; i++) {
-                append_char(line, sizeof(line), &pos, hex[bytes[i] >> 4]);
-                append_char(line, sizeof(line), &pos, hex[bytes[i] & 0xf]);
-            }
+            append_hex_preview(line, sizeof(line), &pos, buf, n);
             log_line(line);
+        } else if (count == MAX_SENDTO_LINES + 1) {
+            log_line("sendto log line limit reached");
         }
     }
     if (!real_sendto)
         return -1;
     return real_sendto(fd, buf, len, flags, addr, addrlen);
+}
+
+ssize write(int fd, const void *buf, usize count)
+{
+    if (!real_write) {
+        if (__atomic_test_and_set(&resolving_write, __ATOMIC_ACQUIRE))
+            return (ssize)syscall(4, fd, buf, count);
+        real_write = (write_fn)dlsym(RTLD_NEXT, "write");
+        __atomic_clear(&resolving_write, __ATOMIC_RELEASE);
+        if (!real_write)
+            return (ssize)syscall(4, fd, buf, count);
+    }
+    ensure_initialized();
+    if (target_process && log_io && count > 0 && fd > 2 && fd != log_fd) {
+        char path[256];
+        format_fd_path(fd, path, sizeof(path));
+        if (!is_inet_socket(fd) &&
+            (count >= 32 || starts_with(path, "/tmp/"))) {
+            u32 log_no = __atomic_add_fetch(&io_count, 1, __ATOMIC_RELAXED);
+            if (log_no <= MAX_IO_LINES) {
+                char line[MAX_LINE];
+                u32 pos = 0;
+                u32 n = count > 32 ? 32 : (u32)count;
+                append_str(line, sizeof(line), &pos, "write fd=");
+                append_i32_dec(line, sizeof(line), &pos, fd);
+                append_str(line, sizeof(line), &pos, " len=");
+                append_u32_dec(line, sizeof(line), &pos, (u32)count);
+                append_str(line, sizeof(line), &pos, " path=");
+                append_escaped(line, sizeof(line), &pos, path,
+                               (u32)c_strlen(path));
+                append_str(line, sizeof(line), &pos, " hex=");
+                append_hex_preview(line, sizeof(line), &pos, buf, n);
+                log_line(line);
+            } else if (log_no == MAX_IO_LINES + 1) {
+                log_line("io log line limit reached");
+            }
+        }
+    }
+    return real_write(fd, buf, count);
+}
+
+u32 fwrite(const void *ptr, u32 size, u32 nmemb, void *stream)
+{
+    if (!real_fwrite)
+        real_fwrite = (fwrite_fn)dlsym(RTLD_NEXT, "fwrite");
+    if (!real_fwrite)
+        return 0;
+    ensure_initialized();
+    if (target_process && log_io && ptr && size > 0 && nmemb > 0) {
+        int fd = real_fileno ? real_fileno(stream) : -1;
+        if (fd > 2 && fd != log_fd) {
+            char path[256];
+            u32 total = size * nmemb;
+            format_fd_path(fd, path, sizeof(path));
+            if (!is_inet_socket(fd) &&
+                (total >= 32 || starts_with(path, "/tmp/"))) {
+                u32 log_no = __atomic_add_fetch(&io_count, 1, __ATOMIC_RELAXED);
+                if (log_no <= MAX_IO_LINES) {
+                    char line[MAX_LINE];
+                    u32 pos = 0;
+                    u32 n = total > 32 ? 32 : (u32)total;
+                    append_str(line, sizeof(line), &pos, "fwrite fd=");
+                    append_i32_dec(line, sizeof(line), &pos, fd);
+                    append_str(line, sizeof(line), &pos, " size=");
+                    append_u32_dec(line, sizeof(line), &pos, (u32)size);
+                    append_str(line, sizeof(line), &pos, " nmemb=");
+                    append_u32_dec(line, sizeof(line), &pos, (u32)nmemb);
+                    append_str(line, sizeof(line), &pos, " total=");
+                    append_u32_dec(line, sizeof(line), &pos, (u32)total);
+                    append_str(line, sizeof(line), &pos, " path=");
+                    append_escaped(line, sizeof(line), &pos, path,
+                                   (u32)c_strlen(path));
+                    append_str(line, sizeof(line), &pos, " hex=");
+                    append_hex_preview(line, sizeof(line), &pos, ptr, n);
+                    log_line(line);
+                } else if (log_no == MAX_IO_LINES + 1) {
+                    log_line("io log line limit reached");
+                }
+            }
+        }
+    }
+    return real_fwrite(ptr, size, nmemb, stream);
 }
