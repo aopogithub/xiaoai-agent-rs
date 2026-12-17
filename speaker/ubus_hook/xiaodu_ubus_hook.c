@@ -1,5 +1,6 @@
 #define RTLD_NEXT ((void *)-1L)
 
+#define O_RDONLY 0
 #define O_WRONLY 1
 #define O_CREAT 0100
 #define O_APPEND 02000
@@ -25,6 +26,7 @@
 #define MAX_TTS_SUPPRESS_LOGS 16
 #define MAX_FIELDS 1400
 #define MAX_LINE 2048
+#define AGENT_TTS_MARKER "/tmp/xiaodu_agent_tts"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -58,6 +60,10 @@ typedef int (*fileno_fn)(void *stream);
 
 extern void *dlsym(void *handle, const char *symbol);
 extern int open(const char *path, int flags, ...);
+extern ssize read(int fd, void *buf, usize count);
+extern int close(int fd);
+extern long lseek(int fd, long offset, int whence);
+extern int *__errno_location(void);
 extern ssize write(int fd, const void *buf, usize count);
 extern u32 fwrite(const void *ptr, u32 size, u32 nmemb, void *stream);
 extern ssize readlink(const char *path, char *buf, usize bufsiz);
@@ -160,6 +166,36 @@ static int is_tts_write_path(const char *path)
     if (!path)
         return 0;
     return c_streq(path, "/tmp/tts") || starts_with(path, "/tmp/tts/");
+}
+
+static int is_agent_tts_path(const char *path)
+{
+    char marker[256];
+    ssize n;
+    int fd;
+    usize len;
+
+    if (!path)
+        return 0;
+    fd = open(AGENT_TTS_MARKER, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return 0;
+    n = read(fd, marker, sizeof(marker));
+    close(fd);
+    if (n <= 0)
+        return 0;
+    len = c_strlen(path);
+    if ((usize)n != len)
+        return 0;
+    return __builtin_memcmp(path, marker, len) == 0;
+}
+
+static int is_seekable_fd(int fd)
+{
+    int saved_errno = *__errno_location();
+    long pos = lseek(fd, 0, 1);
+    *__errno_location() = saved_errno;
+    return pos >= 0;
 }
 
 static int should_suppress(const char *object_name, const char *method)
@@ -812,7 +848,8 @@ ssize write(int fd, const void *buf, usize count)
     if (target_process && count > 0 && fd > 2 && fd != log_fd) {
         char path[256];
         format_fd_path(fd, path, sizeof(path));
-        if (!observe_mode && is_tts_write_path(path)) {
+        if (!observe_mode && is_tts_write_path(path) &&
+            !is_agent_tts_path(path) && !is_seekable_fd(fd)) {
             log_tts_write_suppressed("write", fd, path, (u32)count);
             return (ssize)count;
         }
@@ -854,7 +891,8 @@ u32 fwrite(const void *ptr, u32 size, u32 nmemb, void *stream)
             char path[256];
             u32 total = size * nmemb;
             format_fd_path(fd, path, sizeof(path));
-            if (!observe_mode && is_tts_write_path(path)) {
+            if (!observe_mode && is_tts_write_path(path) &&
+                !is_agent_tts_path(path) && !is_seekable_fd(fd)) {
                 log_tts_write_suppressed("fwrite", fd, path, total);
                 return nmemb;
             }

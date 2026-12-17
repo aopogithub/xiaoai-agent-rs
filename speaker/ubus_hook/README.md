@@ -10,8 +10,17 @@
   （`player_play_url`、`player_play_music`、`player_play_operation`）
   一律会被吞掉：不执行真实 ubus 调用，直接返回成功，并在日志中记为
   `suppress obj=...`，不再检查 `/tmp` 下的 flag。
-- 非观测模式下同时吞掉 `mico_aivs_lab` 对 `/tmp/tts/` 的 `write` / `fwrite`，
-  作为流式与文件 TTS 音频通道的兜底（日志记为 `suppress write ...`）。
+- 非观测模式下同时吞掉 `mico_aivs_lab` 对 `/tmp/tts/` 下流式 FIFO 的
+  `write` / `fwrite`，作为原厂 `SpeakStream` 音频通道的兜底（日志记为
+  `suppress write ...`）。
+- 为避免误伤 xiaoai-agent-rs 的 TTS：钩子每次拦截 `/tmp/tts` 写入前读取
+  `/tmp/xiaodu_agent_tts`，目标 fd 的真实路径与标记内容逐字节完全一致时放行；
+  标记缺失、读取失败或内容不一致时，仅对不可 seek 的流式 FIFO 继续吞掉。
+  不使用时间窗口。
+- 补充：`mibrain text_to_speech` 带 `save=1`（agent TTS）时，`mico_aivs_lab`
+  在调用返回前就同步写完 `/tmp/tts/` 下的普通文件，agent 拿到路径后再写标记
+  已经晚于全部写入。因此普通文件写入直接放行；原厂 `SpeakStream` 的流式播报
+  写的是 FIFO，仍按上面的标记规则拦截（未命中即吞掉）。
 - 不拦截 `sendto` 控制帧，也不拦截 `mibrain` / `miio` / `alarm` 等业务调用。
 - 钩子只对 `mico_aivs_lab` 生效，不影响 xiaoai-agent-rs 自己发起的
   `mibrain text_to_speech` / `mediaplayer` 调用。
