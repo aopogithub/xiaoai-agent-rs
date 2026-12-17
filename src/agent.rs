@@ -1,0 +1,108 @@
+//! Agent 核心：系统提示 + 历史 + 工具循环。
+use crate::config::Config;
+use crate::{llm, tools};
+use serde_json::{json, Value};
+
+pub const MAX_TOOL_ROUNDS: usize = 5;
+pub const CONTEXT_CHAR_BUDGET: usize = 16000;
+pub const HISTORY_KEEP: usize = 8;
+
+pub const SYSTEM_PROMPT: &str = concat!(
+    "你是小度，主人范傲的语音助手，通过小爱音箱对话，运行在音箱上。",
+    "回复口语化简短，纯文本，不要 markdown、列表、链接、表情符号，一般三句话以内。",
+    "需要执行操作或查信息时用 exec 跑 shell 命令，先做完再汇报要点，",
+    "输出太长只说关键信息；危险或不可逆操作先问主人确认。",
+    "主人要听歌用 play_music，开始播放后简单报歌名；单曲循环用 set_loop。",
+    "朗读诗词、文章或歌词直接凭记忆，不要用 exec 查原文；",
+    "记不全就读记得的部分并说明。"
+);
+
+pub struct Agent {
+    cfg: Config,
+    /// (role, content) 对话历史，只留最近 HISTORY_KEEP 条
+    history: Vec<(String, String)>,
+    memory: String,
+}
+
+impl Agent {
+    pub fn new(cfg: Config) -> Agent {
+        let memory = std::fs::read_to_string(
+            std::env::var("XIAODU_MEMORY").unwrap_or_else(|_| "memory.md".into()),
+        )
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+        Agent { cfg, history: Vec::new(), memory }
+    }
+
+    pub fn reply(&mut self, user_text: &str) -> String {
+        let user_text = user_text.split("\n注意：").next().unwrap_or("").trim();
+        let mut system = SYSTEM_PROMPT.to_string();
+        if !self.memory.is_empty() {
+            system.push_str("\n你记住的关于主人的事：\n");
+            system.push_str(&self.memory);
+        }
+        let mut messages: Vec<Value> = vec![json!({"role": "system", "content": system})];
+        for (role, content) in &self.history {
+            messages.push(json!({"role": role, "content": content}));
+        }
+        messages.push(json!({"role": "user", "content": user_text}));
+        trim_context(&mut messages);
+
+        let mut reply = String::new();
+        for _ in 0..=MAX_TOOL_ROUNDS {
+            let r = match llm::call_llm(&self.cfg, &messages) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("LLM failed: {e}");
+                    reply = "我这边连不上模型，稍后再试。".into();
+                    break;
+                }
+            };
+            let msg = r.message;
+            let tool_calls = msg["tool_calls"].as_array().cloned().unwrap_or_default();
+            if tool_calls.is_empty() {
+                reply = msg["content"].as_str().unwrap_or("").trim().to_string();
+                break;
+            }
+            messages.push(json!({
+                "role": "assistant",
+                "content": msg["content"],
+                "tool_calls": tool_calls,
+            }));
+            for tc in &tool_calls {
+                let name = tc["function"]["name"].as_str().unwrap_or("");
+                let args: Value = tc["function"]["arguments"]
+                    .as_str()
+                    .and_then(|s| serde_json::from_str(s).ok())
+                    .unwrap_or_else(|| json!({}));
+                let result = tools::run_tool(name, &args);
+                messages.push(json!({
+                    "role": "tool",
+                    "tool_call_id": tc["id"].as_str().unwrap_or(""),
+                    "content": result,
+                }));
+            }
+            reply = "操作步骤太多，我先停一下，你再说具体一点。".into();
+        }
+
+        self.history.push(("user".into(), user_text.to_string()));
+        self.history.push(("assistant".into(), reply.clone()));
+        if self.history.len() > HISTORY_KEEP {
+            let drop = self.history.len() - HISTORY_KEEP;
+            self.history.drain(..drop);
+        }
+        reply
+    }
+}
+
+fn trim_context(messages: &mut Vec<Value>) {
+    let total = |msgs: &[Value]| -> usize {
+        msgs.iter()
+            .map(|m| m["content"].as_str().map(|s| s.chars().count()).unwrap_or(0))
+            .sum()
+    };
+    while total(messages) > CONTEXT_CHAR_BUDGET && messages.len() > 2 {
+        messages.remove(1); // 保留 system
+    }
+}
