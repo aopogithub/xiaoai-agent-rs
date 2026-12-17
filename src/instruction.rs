@@ -8,9 +8,16 @@ use std::time::Duration;
 
 pub const INSTRUCTION_LOG: &str = "/tmp/mico_aivs_lab/instruction.log";
 
+pub struct Heard {
+    pub text: String,
+    /// 原厂已执行的家电/场景结果（Toast 带 disclaimer 时），如「小事儿」
+    pub native_done: Option<String>,
+}
+
 /// 轮询监听，识别到最终文本时回调。启动时从文件末尾开始，
 /// 文件变小（原厂清空/重建）则回到开头。
-pub fn monitor<F: FnMut(&str)>(mut on_text: F) {
+/// 识别后等 1.5 秒收集同 dialog 的 Toast，判断原厂是否已执行家电控制。
+pub fn monitor<F: FnMut(&Heard)>(mut on_text: F) {
     let mut offset: u64 = std::fs::metadata(INSTRUCTION_LOG)
         .map(|m| m.len())
         .unwrap_or(0);
@@ -42,8 +49,9 @@ pub fn monitor<F: FnMut(&str)>(mut on_text: F) {
             let line: String = partial.drain(..=pos).collect();
             if let Some((dialog, text)) = parse_recognize(line.trim()) {
                 if dialog != last_dialog && !text.is_empty() {
-                    last_dialog = dialog;
-                    on_text(&text);
+                    last_dialog = dialog.clone();
+                    let native_done = collect_native_done(&dialog, &mut offset);
+                    on_text(&Heard { text, native_done });
                 }
             }
         }
@@ -101,4 +109,43 @@ pub fn speak(text: &str) {
         Ok(o) => eprintln!("play: {}", String::from_utf8_lossy(&o.stdout).trim()),
         Err(e) => eprintln!("play failed: {e}"),
     }
+}
+
+/// 识别后短暂收集同 dialog 的 Toast：带 disclaimer 说明是米家
+/// 手动控制/场景，原厂云端已执行，agent 只需确认。
+fn collect_native_done(dialog: &str, offset: &mut u64) -> Option<String> {
+    let deadline = std::time::Instant::now() + Duration::from_millis(1500);
+    let mut partial = String::new();
+    while std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+        let Ok(mut f) = std::fs::File::open(INSTRUCTION_LOG) else { continue };
+        let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+        if len <= *offset {
+            continue;
+        }
+        if f.seek(SeekFrom::Start(*offset)).is_err() {
+            continue;
+        }
+        let mut buf = String::new();
+        if f.read_to_string(&mut buf).is_err() {
+            continue;
+        }
+        *offset = len;
+        partial.push_str(&buf);
+        while let Some(pos) = partial.find('\n') {
+            let line: String = partial.drain(..=pos).collect();
+            let Ok(v) = serde_json::from_str::<Value>(line.trim()) else { continue };
+            if v["header"]["dialog_id"].as_str() != Some(dialog) {
+                continue;
+            }
+            if v["header"]["name"].as_str() == Some("Toast")
+                && v["payload"]["disclaimer"].is_string()
+            {
+                return Some(
+                    v["payload"]["text"].as_str().unwrap_or("好了").to_string(),
+                );
+            }
+        }
+    }
+    None
 }

@@ -33,10 +33,18 @@ fn main() {
     if args.iter().any(|a| a == "--serve") {
         let history_path = std::env::var("XIAODU_HISTORY")
             .unwrap_or_else(|_| "history.jsonl".into());
-        instruction::monitor(|text| {
+        instruction::monitor(|heard| {
+            let text = &heard.text;
             eprintln!("heard: {text}");
             let t0 = std::time::Instant::now();
-            let reply = agent.reply(text);
+            // 家电/场景原厂云端已执行，agent 只确认，不走 LLM
+            let reply = match &heard.native_done {
+                Some(done) => {
+                    eprintln!("native done: {done}");
+                    if done.is_empty() { "好了".to_string() } else { done.clone() }
+                }
+                None => agent.reply(text),
+            };
             eprintln!("reply: {reply}");
             record_history(&history_path, text, &reply, t0.elapsed().as_secs_f64());
             if !reply.is_empty() {
