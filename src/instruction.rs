@@ -104,6 +104,7 @@ pub fn speak(text: &str) {
         return;
     };
     stop_native_tts();
+    std::thread::sleep(Duration::from_millis(400));
     let url = format!("http://localhost:8888/{path}");
     let payload = serde_json::json!({
         "url": url, "type": 1, "media": "mibrain",
