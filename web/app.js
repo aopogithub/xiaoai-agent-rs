@@ -416,4 +416,5 @@ async function pollSys() {
     `CPU ${s.sys.cpu_pct}% · 内存 ${s.sys.mem_pct}%（${s.sys.mem_used_mb}/${s.sys.mem_total_mb} MB）`;
   if (s.tokens && s.tokens.daily) drawBars('tokenChart', s.tokens.daily);
 }
+pollSys();
 setInterval(pollSys, 2000);
