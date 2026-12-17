@@ -1,4 +1,4 @@
-// 小度控制台前端（Rust 版精简）
+// 控制台前端（Rust 版精简）
 async function j(u, o) {
   const r = await fetch(u, o);
   if (r.status === 401 && !u.startsWith('/api/auth/')) showLogin();
@@ -156,7 +156,7 @@ async function loadHistory() {
   document.getElementById('hist').innerHTML = h.items.map(e =>
     `<tr><td class="time"><span class="d">${esc((e.time || '').slice(0, 10))}</span> ` +
     `<span class="t">${esc((e.time || '').slice(11))}</span></td>
-     <td><b>我：</b>${esc(e.user)}<br><b>小度：</b>${esc(e.reply)}</td>
+     <td><b>我：</b>${esc(e.user)}<br><b>助手：</b>${esc(e.reply)}</td>
      <td class="mut">${esc(e.model || '')}</td></tr>`
   ).join('') || '<tr><td colspan="3" class="mut">暂无记录</td></tr>';
   document.getElementById('histInfo').textContent =

@@ -1,4 +1,4 @@
-//! 小度语音助手 Rust 版：单二进制跑在小爱音箱上。
+//! 语音助手 Rust 版：单二进制跑在小爱音箱上。
 //! 架构：原厂唤醒/ASR -> 钩子截获识别文本 -> 本程序 LLM+工具循环
 //! -> 原厂 TTS 播报 / mediaplayer 点歌。
 mod agent;
@@ -63,7 +63,7 @@ fn main() {
     }
     // 交互模式：stdin 一行一句（钩子接入前的测试入口）
     let stdin = std::io::stdin();
-    print!("小度> ");
+    print!("助手> ");
     let _ = std::io::stdout().flush();
     for line in stdin.lock().lines() {
         let line = match line {
@@ -74,7 +74,7 @@ fn main() {
         if !text.is_empty() {
             println!("{}", agent.reply(text));
         }
-        print!("小度> ");
+        print!("助手> ");
         let _ = std::io::stdout().flush();
     }
 }

@@ -188,7 +188,7 @@ pub fn stop_native_tts() {
 
 fn looks_like_home(text: &str) -> bool {
     // 米家控制例外（控制台可配）：命中则拦截原厂、交给 LLM。
-    // 未配置时默认电脑/计算机（小度的活）。
+    // 未配置时默认电脑/计算机（助手的活）。
     let cfg = crate::config::Config::load(
         &std::env::var("XIAODU_CONFIG").unwrap_or_else(|_| "config.json".into()),
     );
