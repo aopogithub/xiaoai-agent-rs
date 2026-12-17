@@ -28,6 +28,10 @@ fn main() {
         std::thread::spawn(move || con.serve(port));
     }
 
+    // 守护模式：只跑控制台（钩子接入后改事件循环）
+    if args.iter().any(|a| a == "--serve") {
+        loop { std::thread::sleep(std::time::Duration::from_secs(3600)); }
+    }
     // 命令行参数直接当一句话（测试用）
     if args.len() > 1 {
         let text = args[1..].join(" ");
