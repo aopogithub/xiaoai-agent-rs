@@ -137,7 +137,7 @@ fn collect_native_done(dialog: &str, offset: &mut u64, partial: &mut String) -> 
             if name == "SetAlert" || name == "DeleteAlert" {
                 alert_seen = true;
             }
-            if alert_seen && name == "Speak" {
+            if name == "Speak" {
                 if let Some(t) = v["payload"]["text"].as_str() {
                     if !t.is_empty() {
                         return Some(t.to_string());
