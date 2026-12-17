@@ -1,10 +1,10 @@
 #!/bin/sh
 # 音箱端一键安装：在音箱里执行
-#   curl -L https://github.com/aopogithub/xiaoai-agent-rs/releases/latest/download/install-speaker.sh | sh
+#   curl -L https://gitee.com/fanao/xiaoai-agent-rs/releases/download/v0.1.0/install-speaker.sh | sh
 # 从 GitHub Release 下载预编译 agent + 钩子，部署并开机自启。
 # 已有配置/记忆/历史不覆盖。
 set -e
-BASE="https://github.com/aopogithub/xiaoai-agent-rs/releases/latest/download"
+BASE="https://gitee.com/fanao/xiaoai-agent-rs/releases/download/v0.1.0"
 dl() { curl -L -o "$1" "$BASE/$2"; }
 
 mkdir -p /data/xiaoai-hook /data/xiaoai-agent

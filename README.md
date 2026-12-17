@@ -19,3 +19,7 @@
 /data/xiaoai-agent（已有配置/记忆/历史不覆盖）-> 写 /data/init.sh
 开机自启 -> 重启原厂语音服务并启动 agent。
 然后打开 http://音箱IP:18802 设置控制台密码、配置模型。
+
+音箱端直接安装（预编译包在 Gitee Release，音箱直连 GitHub 不通）：
+
+    curl -L https://gitee.com/fanao/xiaoai-agent-rs/releases/download/v0.1.0/install-speaker.sh | sh
