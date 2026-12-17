@@ -327,6 +327,69 @@ impl Console {
                 self.save_cfg(&cfg);
                 json_resp(json!({"ok": true}))
             }
+            (Method::Get, "/api/providers") => {
+                let cfg = self.load_cfg();
+                let mut list = vec![];
+                if let Some(obj) = cfg["providers"].as_object() {
+                    for (name, v) in obj {
+                        let models: Vec<String> = v["models"].as_array()
+                            .map(|a| a.iter().filter_map(|m| {
+                                m.as_str().map(|x| x.to_string())
+                                    .or_else(|| m["id"].as_str().map(|x| x.to_string()))
+                            }).collect())
+                            .unwrap_or_default();
+                        list.push(json!({
+                            "name": name,
+                            "base_url": v["base_url"].as_str()
+                                .or_else(|| v["baseUrl"].as_str()).unwrap_or(""),
+                            "key_configured": v["api_key"].as_str()
+                                .or_else(|| v["apiKey"].as_str())
+                                .map(|k| !k.is_empty()).unwrap_or(false),
+                            "models": models,
+                        }));
+                    }
+                }
+                list.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+                json_resp(json!({"ok": true, "providers": list}))
+            }
+            (Method::Post, "/api/providers") => {
+                let action = body["action"].as_str().unwrap_or("");
+                let name = body["name"].as_str().unwrap_or("").trim().to_string();
+                if name.is_empty() {
+                    return json_resp(json!({"ok": false, "error": "名称不能为空"}));
+                }
+                let mut cfg = self.load_cfg();
+                if !cfg["providers"].is_object() {
+                    cfg["providers"] = json!({});
+                }
+                match action {
+                    "delete" => {
+                        cfg["providers"].as_object_mut().unwrap().remove(&name);
+                    }
+                    "save" => {
+                        let base_url = body["base_url"].as_str().unwrap_or("").trim();
+                        let models: Vec<String> = body["models"].as_str().unwrap_or("")
+                            .split(|c| c == ',' || c == '\n' || c == '，')
+                            .map(|m| m.trim().to_string())
+                            .filter(|m| !m.is_empty()).collect();
+                        if base_url.is_empty() || models.is_empty() {
+                            return json_resp(json!({"ok": false,
+                                "error": "base_url 和模型不能为空"}));
+                        }
+                        let old_key = cfg["providers"][&name]["api_key"].as_str()
+                            .unwrap_or("").to_string();
+                        let key = body["api_key"].as_str().unwrap_or("").trim();
+                        cfg["providers"][&name] = json!({
+                            "base_url": base_url,
+                            "api_key": if key.is_empty() { old_key } else { key.to_string() },
+                            "models": models,
+                        });
+                    }
+                    _ => return json_resp(json!({"ok": false, "error": "未知操作"})),
+                }
+                self.save_cfg(&cfg);
+                json_resp(json!({"ok": true}))
+            }
             (Method::Post, "/api/auth/password") => {
                 let old = body["old"].as_str().unwrap_or("");
                 let new = body["new"].as_str().unwrap_or("");

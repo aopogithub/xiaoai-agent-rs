@@ -114,7 +114,7 @@ let currentPage = 'overview';
 const pageLoaders = {
   overview: () => loadStatus(),
   history: () => loadHistory(),
-  models: () => loadConfig(),
+  models: () => { loadConfig(); loadProviders(); },
   memory: () => loadMemory(),
   speaker: () => loadSpeaker(),
 };
@@ -177,6 +177,53 @@ async function loadConfig() {
   const opts = cfg.available.map(m => ({ value: m, label: m }));
   ddInit('primary', opts, cfg.primary || '');
   ddInit('fallback', opts, cfg.fallback || '');
+}
+async function loadProviders() {
+  const r = await j('/api/providers');
+  document.getElementById('providerList').innerHTML =
+    (r.providers || []).map(p =>
+      `<div class="mem-row" style="align-items:center">
+        <div style="flex:1;min-width:0">
+          <b>${esc(p.name)}</b>
+          <span class="mut">${p.key_configured ? '· Key 已配置' : '· 未配 Key'}</span>
+          <div class="mut" style="word-break:break-all">${esc(p.base_url)}</div>
+          <div class="mut">${esc(p.models.join(', '))}</div>
+        </div>
+        <button class="gray" onclick='openProvider(${JSON.stringify(p).replace(/'/g, "&#39;")})'>编辑</button>
+        <button class="gray" onclick="deleteProvider('${esc(p.name)}')">删除</button>
+      </div>`).join('') || '<div class="mut">暂无</div>';
+}
+function openProvider(p) {
+  document.getElementById('providerForm').style.display = '';
+  document.getElementById('providerFormTitle').textContent =
+    p ? '编辑 Provider' : '新增 Provider';
+  document.getElementById('pvName').value = p ? p.name : '';
+  document.getElementById('pvName').disabled = !!p;
+  document.getElementById('pvBase').value = p ? p.base_url : '';
+  document.getElementById('pvKey').value = '';
+  document.getElementById('pvModels').value = p ? p.models.join(', ') : '';
+  document.getElementById('pvMsg').textContent = '';
+}
+async function saveProvider() {
+  const r = await post('/api/providers', {
+    action: 'save',
+    name: document.getElementById('pvName').value,
+    base_url: document.getElementById('pvBase').value,
+    api_key: document.getElementById('pvKey').value,
+    models: document.getElementById('pvModels').value,
+  });
+  if (r.ok) {
+    document.getElementById('providerForm').style.display = 'none';
+    toast('Provider 已保存');
+    loadProviders(); loadConfig();
+  } else {
+    document.getElementById('pvMsg').textContent = '失败：' + r.error;
+  }
+}
+async function deleteProvider(name) {
+  if (!confirm('删除 Provider「' + name + '」？')) return;
+  const r = await post('/api/providers', { action: 'delete', name });
+  if (r.ok) { toast('已删除'); loadProviders(); loadConfig(); }
 }
 async function saveModels() {
   const r = await post('/api/config',
