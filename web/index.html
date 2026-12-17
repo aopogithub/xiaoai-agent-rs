@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小爱Agent控制台</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'</script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<button id="themeBtn" onclick="toggleTheme()" title="切换明暗主题">☀️</button>
+<div id="loginMask" class="login-mask" style="display:none">
+  <div class="card login-card">
+    <div class="brand-name" style="font-size:18px;margin-bottom:14px">小爱Agent控制台</div>
+    <input id="loginPw" type="password" placeholder="控制台密码"
+      onkeydown="if(event.key==='Enter')doLogin()" style="width:100%">
+    <button onclick="doLogin()" style="width:100%;margin-top:12px">登录</button>
+    <div id="loginMsg" class="msg mut"></div>
+  </div>
+</div>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-name">小爱Agent控制台</div>
+      <div class="brand-sub"><span class="dot ok"></span>Rust 版 · 音箱端</div>
+    </div>
+    <nav class="nav">
+      <button data-page="overview" class="active"><span class="ico">◆</span>总览</button>
+      <button data-page="history"><span class="ico">☰</span>对话历史</button>
+      <button data-page="models"><span class="ico">◎</span>模型配置</button>
+      <button data-page="memory"><span class="ico">✎</span>长期记忆</button>
+      <button data-page="speaker"><span class="ico">🔊</span>音箱服务</button>
+    </nav>
+  </aside>
+  <main class="main">
+    <section class="page active" id="page-overview">
+      <header class="page-head"><h1>总览</h1></header>
+      <div class="stats" id="stats"></div>
+    </section>
+    <section class="page" id="page-history">
+      <header class="page-head"><h1>对话历史</h1></header>
+      <div class="card">
+        <div class="row" style="margin:0 0 12px">
+          <input id="histKeyword" placeholder="搜索关键字" style="flex:1;min-width:0"
+            onkeydown="if(event.key==='Enter')histSearch()">
+          <button onclick="histSearch()">搜索</button>
+          <button class="gray" onclick="document.getElementById('histKeyword').value='';histSearch()">清除</button>
+        </div>
+        <div class="table-wrap">
+        <table><thead><tr><th>时间</th><th>对话</th><th>模型</th></tr></thead>
+        <tbody id="hist"></tbody></table>
+        </div>
+        <div class="pager">
+          <button id="histPrev" onclick="histPage(-1)">上一页</button>
+          <span id="histInfo" class="mut"></span>
+          <button id="histNext" onclick="histPage(1)">下一页</button>
+        </div>
+      </div>
+    </section>
+    <section class="page" id="page-models">
+      <header class="page-head"><h1>模型配置</h1></header>
+      <div class="card">
+        <label class="lbl">主模型</label><div class="dd" id="primary"></div>
+        <label class="lbl">备用模型</label><div class="dd" id="fallback"></div>
+        <div class="row"><button onclick="saveModels()">保存</button>
+        <span id="modelMsg" class="mut"></span></div>
+      </div>
+    </section>
+    <section class="page" id="page-memory">
+      <header class="page-head"><h1>长期记忆</h1></header>
+      <div class="card">
+        <div id="memoryList"></div>
+        <div class="row" id="memPager"></div>
+        <div class="row">
+          <button class="gray" onclick="addMemoryRow()">＋ 加一条</button>
+          <button onclick="saveMemory()">保存记忆</button>
+          <span id="memMsg" class="mut"></span>
+        </div>
+      </div>
+    </section>
+    <section class="page" id="page-speaker">
+      <header class="page-head"><h1>音箱服务</h1></header>
+      <div class="stats" id="speakerStats"></div>
+      <div class="card">
+        <div class="card-title">控制台账号</div>
+        <label class="lbl">原密码</label><input id="oldPw" type="password">
+        <label class="lbl">新密码</label><input id="newPw" type="password">
+        <div class="row">
+          <button onclick="changePassword()">修改密码</button>
+          <button class="gray" onclick="doLogout()">退出登录</button>
+          <span id="pwMsg" class="mut"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>

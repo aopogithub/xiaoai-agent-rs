@@ -2,6 +2,7 @@
 //! 架构：原厂唤醒/ASR -> 钩子截获识别文本 -> 本程序 LLM+工具循环
 //! -> 原厂 TTS 播报 / mediaplayer 点歌。
 mod agent;
+mod console;
 mod config;
 mod llm;
 mod tools;
@@ -13,6 +14,19 @@ fn main() {
     let cfg_path = std::env::var("XIAODU_CONFIG").unwrap_or_else(|_| "config.json".into());
     let cfg = config::Config::load(&cfg_path);
     let mut agent = agent::Agent::new(cfg);
+    if std::env::var("XIAODU_NO_CONSOLE").is_err() {
+        let con = console::Console {
+            config_path: cfg_path.clone(),
+            memory_path: std::env::var("XIAODU_MEMORY").unwrap_or_else(|_| "memory.md".into()),
+            history_path: std::env::var("XIAODU_HISTORY").unwrap_or_else(|_| "history.jsonl".into()),
+            start_time: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(),
+            login_fails: std::sync::Mutex::new(Vec::new()),
+        };
+        let port: u16 = std::env::var("XIAODU_CONSOLE_PORT")
+            .ok().and_then(|v| v.parse().ok()).unwrap_or(18802);
+        std::thread::spawn(move || con.serve(port));
+    }
 
     // 命令行参数直接当一句话（测试用）
     if args.len() > 1 {

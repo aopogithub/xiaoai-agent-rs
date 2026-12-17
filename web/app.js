@@ -1,0 +1,274 @@
+// 小度控制台前端（Rust 版精简）
+async function j(u, o) {
+  const r = await fetch(u, o);
+  if (r.status === 401 && !u.startsWith('/api/auth/')) showLogin();
+  return r.json();
+}
+function post(u, body) {
+  return j(u, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body || {}) });
+}
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"]/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+let toastTimer = null;
+function toast(text) {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+function toggleTheme() {
+  const cur = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = cur;
+  localStorage.setItem('theme', cur);
+  syncThemeBtn();
+}
+function syncThemeBtn() {
+  document.getElementById('themeBtn').textContent =
+    document.documentElement.dataset.theme === 'light' ? '🌙' : '☀️';
+}
+/* ---------- 自绘下拉框（不用浏览器原生弹窗） ---------- */
+const ddState = {};
+function ddInit(id, options, value, onChange) {
+  ddState[id] = { options: options || [], value: value ?? '',
+                  onChange: onChange || null };
+  ddRender(id);
+}
+function ddRender(id) {
+  const st = ddState[id], el = document.getElementById(id);
+  if (!st || !el) return;
+  const cur = st.options.find(o => o.value === st.value);
+  el.innerHTML =
+    '<button type="button" class="dd-btn">' +
+    '<span class="dd-label">' + esc(cur ? cur.label : '请选择') + '</span>' +
+    '<span class="dd-arrow">▾</span></button>' +
+    '<div class="dd-menu">' + st.options.map(o =>
+      '<div class="dd-opt' + (o.value === st.value ? ' selected' : '') +
+      '" data-value="' + esc(o.value) + '">' +
+      '<span>' + esc(o.label) + '</span>' +
+      (o.value === st.value ? '<span class="dd-check">✓</span>' : '') +
+      '</div>').join('') + '</div>';
+  el.querySelector('.dd-btn').onclick = e => {
+    e.stopPropagation();
+    const wasOpen = el.classList.contains('open');
+    document.querySelectorAll('.dd.open')
+      .forEach(d => d.classList.remove('open'));
+    if (!wasOpen) el.classList.add('open');
+  };
+  el.querySelectorAll('.dd-opt').forEach(opt => {
+    opt.onclick = e => {
+      e.stopPropagation();
+      el.classList.remove('open');
+      if (st.value !== opt.dataset.value) {
+        st.value = opt.dataset.value;
+        ddRender(id);
+        if (st.onChange) st.onChange(st.value);
+      }
+    };
+  });
+}
+function ddGet(id) { return ddState[id] ? ddState[id].value : ''; }
+function ddSet(id, value) {
+  if (!ddState[id]) return;
+  ddState[id].value = value;
+  ddRender(id);
+}
+function ddSetOptions(id, options, value) {
+  if (!ddState[id]) ddState[id] = { onChange: null };
+  ddState[id].options = options;
+  if (value !== undefined) ddState[id].value = value;
+  ddRender(id);
+}
+document.addEventListener('click', () =>
+  document.querySelectorAll('.dd.open')
+    .forEach(d => d.classList.remove('open')));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape')
+    document.querySelectorAll('.dd.open')
+      .forEach(d => d.classList.remove('open'));
+});
+
+
+/* ---------- 明暗主题 ---------- */
+/* ---------- 登录 ---------- */
+function showLogin() { document.getElementById('loginMask').style.display = 'flex'; }
+function hideLogin() { document.getElementById('loginMask').style.display = 'none'; }
+async function doLogin() {
+  const r = await post('/api/auth/login',
+    { password: document.getElementById('loginPw').value });
+  if (r.ok) { hideLogin(); loadAll(); }
+  else document.getElementById('loginMsg').textContent = r.error || '登录失败';
+}
+async function doLogout() { await post('/api/auth/logout'); showLogin(); }
+async function changePassword() {
+  const r = await post('/api/auth/password', {
+    old: document.getElementById('oldPw').value,
+    new: document.getElementById('newPw').value });
+  document.getElementById('pwMsg').textContent = r.ok ? '已修改' : '失败：' + r.error;
+}
+/* ---------- 导航 ---------- */
+let currentPage = 'overview';
+const pageLoaders = {
+  overview: () => loadStatus(),
+  history: () => loadHistory(),
+  models: () => loadConfig(),
+  memory: () => loadMemory(),
+  speaker: () => loadSpeaker(),
+};
+document.querySelectorAll('.nav button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.nav button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    currentPage = b.dataset.page;
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-' + currentPage).classList.add('active');
+    pageLoaders[currentPage]();
+  };
+});
+function fmtUptime(s) {
+  s = Math.floor(s || 0);
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
+        m = Math.floor(s % 3600 / 60);
+  return (d ? d + '天 ' : '') + h + '小时 ' + m + '分';
+}
+/* ---------- 总览 ---------- */
+async function loadStatus() {
+  const s = await j('/api/status');
+  if (!s.ok) return;
+  document.getElementById('stats').innerHTML = [
+    ['运行时间', fmtUptime(s.uptime_s)],
+    ['主模型', s.primary || '-'],
+    ['备用模型', s.fallback || '-'],
+    ['长期记忆', s.memory_lines + ' 条'],
+  ].map(([k, v]) => `<div class="card stat"><div class="stat-v">${esc(v)}</div><div class="lbl">${k}</div></div>`).join('');
+}
+/* ---------- 对话历史 ---------- */
+let histCur = 1, histPages = 1, histKeyword = '';
+async function loadHistory() {
+  const h = await j('/api/history?page=' + histCur + '&size=10' +
+    (histKeyword ? '&keyword=' + encodeURIComponent(histKeyword) : ''));
+  histCur = h.page; histPages = h.pages;
+  document.getElementById('hist').innerHTML = h.items.map(e =>
+    `<tr><td class="time"><span class="d">${esc((e.time || '').slice(0, 10))}</span> ` +
+    `<span class="t">${esc((e.time || '').slice(11))}</span></td>
+     <td><b>我：</b>${esc(e.user)}<br><b>小度：</b>${esc(e.reply)}</td>
+     <td class="mut">${esc(e.model || '')}</td></tr>`
+  ).join('') || '<tr><td colspan="3" class="mut">暂无记录</td></tr>';
+  document.getElementById('histInfo').textContent =
+    '第 ' + h.page + ' / ' + h.pages + ' 页，共 ' + h.total + ' 条';
+  document.getElementById('histPrev').disabled = h.page <= 1;
+  document.getElementById('histNext').disabled = h.page >= h.pages;
+}
+function histSearch() {
+  histKeyword = document.getElementById('histKeyword').value.trim();
+  histCur = 1;
+  loadHistory();
+}
+function histPage(d) {
+  histCur = Math.min(Math.max(1, histCur + d), histPages);
+  loadHistory();
+}
+/* ---------- 模型配置 ---------- */
+async function loadConfig() {
+  const cfg = await j('/api/config');
+  const opts = cfg.available.map(m => ({ value: m, label: m }));
+  ddInit('primary', opts, cfg.primary || '');
+  ddInit('fallback', opts, cfg.fallback || '');
+}
+async function saveModels() {
+  const r = await post('/api/config',
+    { primary: ddGet('primary'), fallback: ddGet('fallback') });
+  document.getElementById('modelMsg').textContent = r.ok ? '已保存' : '失败';
+  if (r.ok) toast('模型已保存');
+}
+/* ---------- 长期记忆 ---------- */
+const MEM_PAGE_SIZE = 20;
+let memLines = [], memPage = 1;
+function memoryRow(text, idx) {
+  const row = document.createElement('div');
+  row.className = 'mem-row';
+  const no = document.createElement('span');
+  no.className = 'mem-no';
+  no.textContent = idx + 1;
+  const input = document.createElement('textarea');
+  input.rows = 1;
+  input.value = text;
+  input.placeholder = '一条记忆…';
+  const del = document.createElement('button');
+  del.className = 'mem-del';
+  del.textContent = '✕';
+  del.onclick = () => {
+    syncMemPage();
+    memLines.splice(idx, 1);
+    renderMemory();
+    document.getElementById('memMsg').textContent = '已删除一行，点保存生效';
+  };
+  row.append(no, input, del);
+  return row;
+}
+function syncMemPage() {
+  const start = (memPage - 1) * MEM_PAGE_SIZE;
+  document.querySelectorAll('#memoryList textarea').forEach((t, i) => {
+    memLines[start + i] = t.value;
+  });
+}
+function renderMemory() {
+  const pages = Math.max(1, Math.ceil(memLines.length / MEM_PAGE_SIZE));
+  memPage = Math.min(memPage, pages);
+  const list = document.getElementById('memoryList');
+  list.innerHTML = '';
+  const start = (memPage - 1) * MEM_PAGE_SIZE;
+  memLines.slice(start, start + MEM_PAGE_SIZE)
+    .forEach((l, i) => list.appendChild(memoryRow(l, start + i)));
+  if (!memLines.length) list.appendChild(memoryRow('', 0));
+  document.getElementById('memPager').innerHTML =
+    '<button class="gray" ' + (memPage <= 1 ? 'disabled' : '') +
+    ' onclick="memGo(' + (memPage - 1) + ')">上一页</button>' +
+    '<span class="mut">第 ' + memPage + ' / ' + pages + ' 页，共 ' +
+    memLines.length + ' 条</span>' +
+    '<button class="gray" ' + (memPage >= pages ? 'disabled' : '') +
+    ' onclick="memGo(' + (memPage + 1) + ')">下一页</button>';
+}
+function memGo(page) { syncMemPage(); memPage = page; renderMemory(); }
+function addMemoryRow() {
+  syncMemPage();
+  memLines.push('');
+  memPage = Math.ceil(memLines.length / MEM_PAGE_SIZE);
+  renderMemory();
+  const tas = document.querySelectorAll('#memoryList textarea');
+  tas[tas.length - 1].focus();
+}
+async function loadMemory() {
+  const r = await j('/api/memory');
+  memLines = (r.content || '').split('\n')
+    .map(l => l.replace(/^-\s*/, '').trim()).filter(Boolean);
+  memPage = 1;
+  renderMemory();
+}
+async function saveMemory() {
+  syncMemPage();
+  const lines = memLines.map(l => (l || '').trim()).filter(Boolean);
+  const r = await post('/api/memory',
+    { content: lines.map(l => '- ' + l).join('\n') });
+  document.getElementById('memMsg').textContent =
+    r.ok ? '已保存' : '失败：' + r.error;
+  if (r.ok) { toast('记忆已保存'); loadMemory(); }
+}
+/* ---------- 音箱 ---------- */
+async function loadSpeaker() {
+  const s = await j('/api/speaker/status');
+  document.getElementById('speakerStats').innerHTML = [
+    ['音箱状态', s.online ? '在线' : '离线'],
+    ['运行时间', fmtUptime(s.uptime_s)],
+    ['内存', s.mem || '-'],
+  ].map(([k, v]) => `<div class="card stat"><div class="stat-v">${esc(v)}</div><div class="lbl">${k}</div></div>`).join('');
+}
+function loadAll() { pageLoaders[currentPage](); }
+syncThemeBtn();
+(async () => {
+  const r = await j('/api/auth/status');
+  if (r.authed) loadAll(); else showLogin();
+})();

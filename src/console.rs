@@ -1,0 +1,372 @@
+//! Web 控制台：精简版（总览/对话历史/模型配置/长期记忆/音箱服务）。
+//! 密码登录与 Python 版同格式（pbkdf2$salt$hex，20 万轮），
+//! 会话 cookie 为 HMAC-SHA256 签名，30 天。
+use hmac::{Hmac, Mac};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::io::Read;
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+use tiny_http::{Header, Method, Response, Server};
+
+type HmacSha256 = Hmac<Sha256>;
+
+pub struct Console {
+    pub config_path: String,
+    pub memory_path: String,
+    pub history_path: String,
+    pub start_time: u64,
+    pub login_fails: Mutex<Vec<(String, u64)>>,
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Vec<u8> {
+    (0..s.len())
+        .step_by(2)
+        .filter_map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
+}
+
+fn pbkdf2_sha256(password: &[u8], salt: &[u8], rounds: u32) -> Vec<u8> {
+    let mut mac = HmacSha256::new_from_slice(password).unwrap();
+    mac.update(salt);
+    mac.update(&1u32.to_be_bytes());
+    let mut u = mac.finalize().into_bytes().to_vec();
+    let mut out = u.clone();
+    for _ in 1..rounds {
+        let mut mac = HmacSha256::new_from_slice(password).unwrap();
+        mac.update(&u);
+        u = mac.finalize().into_bytes().to_vec();
+        for i in 0..out.len() {
+            out[i] ^= u[i];
+        }
+    }
+    out
+}
+
+fn hash_password(password: &str, salt_hex: &str) -> String {
+    let dk = pbkdf2_sha256(password.as_bytes(), &unhex(salt_hex), 200_000);
+    format!("pbkdf2${salt_hex}${}", hex(&dk))
+}
+
+fn random_hex(n: usize) -> String {
+    let mut buf = vec![0u8; n];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        let _ = f.read_exact(&mut buf);
+    }
+    hex(&buf)
+}
+
+impl Console {
+    fn load_cfg(&self) -> Value {
+        std::fs::read_to_string(&self.config_path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_else(|| json!({}))
+    }
+
+    fn save_cfg(&self, cfg: &Value) {
+        let tmp = format!("{}.tmp", self.config_path);
+        if std::fs::write(&tmp, serde_json::to_string_pretty(cfg).unwrap()).is_ok() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+            }
+            let _ = std::fs::rename(&tmp, &self.config_path);
+        }
+    }
+
+    fn check_password(&self, password: &str) -> bool {
+        let cfg = self.load_cfg();
+        let stored = cfg["console"]["password_hash"].as_str().unwrap_or("");
+        let parts: Vec<&str> = stored.split('$').collect();
+        if parts.len() != 3 || parts[0] != "pbkdf2" {
+            return false;
+        }
+        hash_password(password, parts[1]) == stored
+    }
+
+    fn secret(&self) -> String {
+        let mut cfg = self.load_cfg();
+        if let Some(s) = cfg["console"]["secret"].as_str() {
+            return s.to_string();
+        }
+        let s = random_hex(32);
+        cfg["console"]["secret"] = json!(s);
+        self.save_cfg(&cfg);
+        s
+    }
+
+    fn make_token(&self) -> String {
+        let exp = now() + 30 * 24 * 3600;
+        let mut mac = HmacSha256::new_from_slice(self.secret().as_bytes()).unwrap();
+        mac.update(exp.to_string().as_bytes());
+        format!("{exp}.{}", hex(&mac.finalize().into_bytes()))
+    }
+
+    fn check_token(&self, token: &str) -> bool {
+        let Some((exp, sig)) = token.split_once('.') else { return false };
+        if exp.parse::<u64>().unwrap_or(0) < now() {
+            return false;
+        }
+        let mut mac = HmacSha256::new_from_slice(self.secret().as_bytes()).unwrap();
+        mac.update(exp.as_bytes());
+        hex(&mac.finalize().into_bytes()) == sig
+    }
+
+    fn authed(&self, req: &tiny_http::Request) -> bool {
+        req.headers()
+            .iter()
+            .find(|h| h.field.as_str().to_ascii_lowercase() == "cookie")
+            .map(|h| h.value.as_str().to_string())
+            .unwrap_or_default()
+            .split(';')
+            .filter_map(|c| c.trim().strip_prefix("xiaoai_session="))
+            .any(|t| self.check_token(t))
+    }
+
+    fn history_page(&self, page: usize, size: usize, keyword: &str) -> Value {
+        let mut entries: Vec<Value> = std::fs::read_to_string(&self.history_path)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| serde_json::from_str(l).ok())
+            .collect();
+        entries.reverse();
+        if !keyword.is_empty() {
+            let kw = keyword.to_lowercase();
+            entries.retain(|e| {
+                e["user"].as_str().unwrap_or("").to_lowercase().contains(&kw)
+                    || e["reply"].as_str().unwrap_or("").to_lowercase().contains(&kw)
+            });
+        }
+        let total = entries.len();
+        let pages = ((total + size - 1) / size).max(1);
+        let page = page.clamp(1, pages);
+        let start = (page - 1) * size;
+        let items: Vec<Value> = entries.into_iter().skip(start).take(size).collect();
+        json!({"items": items, "total": total, "page": page, "pages": pages, "size": size})
+    }
+
+    pub fn serve(self, port: u16) {
+        let server = Server::http(format!("0.0.0.0:{port}")).expect("console bind");
+        eprintln!("console on :{port}");
+        for mut req in server.incoming_requests() {
+            let url = req.url().to_string();
+            let (path, query) = match url.split_once('?') {
+                Some((p, q)) => (p.to_string(), q.to_string()),
+                None => (url.clone(), String::new()),
+            };
+            let mut body = String::new();
+            let _ = req.as_reader().read_to_string(&mut body);
+            let body_json: Value = serde_json::from_str(&body).unwrap_or_else(|_| json!({}));
+            let (status, ctype, payload, extra) =
+                self.handle(req.method(), &path, &query, &body_json, &req);
+            let mut resp = Response::from_string(payload)
+                .with_status_code(status)
+                .with_header(Header::from_bytes(&b"Content-Type"[..], ctype.as_bytes()).unwrap());
+            for (k, v) in extra {
+                resp = resp.with_header(Header::from_bytes(k.as_bytes(), v.as_bytes()).unwrap());
+            }
+            let _ = req.respond(resp);
+        }
+    }
+
+    fn handle(
+        &self,
+        method: &Method,
+        path: &str,
+        query: &str,
+        body: &Value,
+        req: &tiny_http::Request,
+    ) -> (u16, String, String, Vec<(String, String)>) {
+        let json_resp = |v: Value| (200, "application/json".into(), v.to_string(), vec![]);
+        // 静态文件
+        match path {
+            "/" | "/index.html" => {
+                return (200, "text/html; charset=utf-8".into(),
+                        include_str!("../web/index.html").into(), vec![])
+            }
+            "/style.css" => {
+                return (200, "text/css".into(), include_str!("../web/style.css").into(), vec![])
+            }
+            "/app.js" => {
+                return (200, "application/javascript".into(),
+                        include_str!("../web/app.js").into(), vec![])
+            }
+            _ => {}
+        }
+        if path == "/api/auth/status" {
+            let cfg = self.load_cfg();
+            return json_resp(json!({
+                "ok": true,
+                "password_set": cfg["console"]["password_hash"].is_string(),
+                "authed": self.authed(req),
+            }));
+        }
+        if path == "/api/auth/login" && *method == Method::Post {
+            let ip = req
+                .remote_addr()
+                .map(|a| a.ip().to_string())
+                .unwrap_or_default();
+            let mut fails = self.login_fails.lock().unwrap();
+            fails.retain(|(_, t)| now() - t < 300);
+            if fails.iter().filter(|(i, _)| *i == ip).count() >= 10 {
+                return (429, "application/json".into(),
+                        json!({"ok": false, "error": "尝试太多次，稍后再试"}).to_string(), vec![]);
+            }
+            let pw = body["password"].as_str().unwrap_or("");
+            if self.check_password(pw) {
+                let token = self.make_token();
+                return (200, "application/json".into(), json!({"ok": true}).to_string(),
+                        vec![("Set-Cookie".into(),
+                              format!("xiaoai_session={token}; HttpOnly; Path=/; Max-Age=2592000; SameSite=Lax"))]);
+            }
+            fails.push((ip, now()));
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            return (401, "application/json".into(),
+                    json!({"ok": false, "error": "密码不对"}).to_string(), vec![]);
+        }
+        if path == "/api/auth/logout" {
+            return (200, "application/json".into(), json!({"ok": true}).to_string(),
+                    vec![("Set-Cookie".into(),
+                          "xiaoai_session=; HttpOnly; Path=/; Max-Age=0".into())]);
+        }
+        if path.starts_with("/api/") && !self.authed(req) {
+            return (401, "application/json".into(),
+                    json!({"ok": false, "error": "unauthorized"}).to_string(), vec![]);
+        }
+        match (method, path) {
+            (Method::Get, "/api/status") => {
+                let cfg = crate::config::Config::load(&self.config_path);
+                let models = cfg.current_models();
+                let mem = std::fs::read_to_string(&self.memory_path).unwrap_or_default();
+                json_resp(json!({
+                    "ok": true,
+                    "uptime_s": now() - self.start_time,
+                    "primary": models.first().map(|(p, m)| format!("{p}/{m}")),
+                    "fallback": models.get(1).map(|(p, m)| format!("{p}/{m}")),
+                    "memory_lines": mem.lines().filter(|l| !l.trim().is_empty()).count(),
+                }))
+            }
+            (Method::Get, "/api/history") => {
+                let get = |k: &str| {
+                    query.split('&').find_map(|kv| {
+                        kv.split_once('=').and_then(|(a, b)| {
+                            if a == k { Some(urldecode(b)) } else { None }
+                        })
+                    })
+                };
+                let page = get("page").and_then(|v| v.parse().ok()).unwrap_or(1);
+                let size = get("size").and_then(|v| v.parse::<usize>().ok())
+                    .unwrap_or(10).clamp(1, 100);
+                json_resp(self.history_page(page, size, &get("keyword").unwrap_or_default()))
+            }
+            (Method::Get, "/api/memory") => json_resp(json!({
+                "ok": true,
+                "content": std::fs::read_to_string(&self.memory_path).unwrap_or_default(),
+            })),
+            (Method::Post, "/api/memory") => {
+                let content = body["content"].as_str().unwrap_or("");
+                match std::fs::write(&self.memory_path, content) {
+                    Ok(_) => json_resp(json!({"ok": true})),
+                    Err(e) => json_resp(json!({"ok": false, "error": e.to_string()})),
+                }
+            }
+            (Method::Get, "/api/config") => {
+                let cfg = crate::config::Config::load(&self.config_path);
+                let available: Vec<String> = cfg
+                    .providers
+                    .iter()
+                    .flat_map(|(name, p)| {
+                        p.model_ids().into_iter().map(move |m| format!("{name}/{m}"))
+                    })
+                    .collect();
+                let models = cfg.current_models();
+                json_resp(json!({
+                    "ok": true,
+                    "available": available,
+                    "primary": models.first().map(|(p, m)| format!("{p}/{m}")),
+                    "fallback": models.get(1).map(|(p, m)| format!("{p}/{m}")),
+                }))
+            }
+            (Method::Post, "/api/config") => {
+                let parse = |v: &Value| -> Option<(String, String)> {
+                    v.as_str()?.split_once('/').map(|(p, m)| (p.into(), m.into()))
+                };
+                let mut cfg = self.load_cfg();
+                let mut models = vec![];
+                if let Some(m) = parse(&body["primary"]) {
+                    models.push(json!([m.0, m.1]));
+                }
+                if let Some(m) = parse(&body["fallback"]) {
+                    models.push(json!([m.0, m.1]));
+                }
+                cfg["models"] = json!(models);
+                self.save_cfg(&cfg);
+                json_resp(json!({"ok": true}))
+            }
+            (Method::Post, "/api/auth/password") => {
+                let old = body["old"].as_str().unwrap_or("");
+                let new = body["new"].as_str().unwrap_or("");
+                if !self.check_password(old) {
+                    return json_resp(json!({"ok": false, "error": "原密码不对"}));
+                }
+                if new.len() < 6 {
+                    return json_resp(json!({"ok": false, "error": "密码至少 6 位"}));
+                }
+                let mut cfg = self.load_cfg();
+                cfg["console"]["password_hash"] = json!(hash_password(new, &random_hex(16)));
+                self.save_cfg(&cfg);
+                json_resp(json!({"ok": true}))
+            }
+            (Method::Get, "/api/speaker/status") => {
+                let uptime = std::fs::read_to_string("/proc/uptime")
+                    .ok()
+                    .and_then(|s| s.split_whitespace().next()?.parse::<f64>().ok())
+                    .unwrap_or(0.0);
+                let mem = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+                let mem_total = mem.lines().next().unwrap_or("").to_string();
+                json_resp(json!({
+                    "ok": true, "online": true,
+                    "uptime_s": uptime as u64, "mem": mem_total,
+                }))
+            }
+            _ => (404, "application/json".into(),
+                  json!({"ok": false, "error": "not found"}).to_string(), vec![]),
+        }
+    }
+}
+
+fn urldecode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' if i + 2 < bytes.len() => {
+                if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                    out.push(v);
+                    i += 3;
+                    continue;
+                }
+                out.push(bytes[i]);
+                i += 1;
+            }
+            b'+' => out.push(b' '),
+            b => out.push(b),
+        }
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+pub fn sha256_hex(s: &str) -> String {
+    hex(&Sha256::digest(s.as_bytes()))
+}
