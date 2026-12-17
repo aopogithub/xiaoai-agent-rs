@@ -522,9 +522,22 @@ fn token_stats(path: &str) -> Value {
             }
         }
     }
-    let daily: Vec<Value> = daily_map.into_iter().rev().take(30).collect::<Vec<_>>()
-        .into_iter().rev()
-        .map(|(d, t)| json!({"date": d, "tokens": t})).collect();
+    // 日图表优先读独立日统计文件，没有则用历史汇总兜底
+    let daily: Vec<Value> = std::fs::read_to_string(format!("{path}.daily"))
+        .ok()
+        .and_then(|c| serde_json::from_str::<Value>(&c).ok())
+        .and_then(|v| v.as_object().cloned())
+        .map(|obj| {
+            let mut items: Vec<(String, u64)> = obj.into_iter()
+                .map(|(d, t)| (d, t.as_u64().unwrap_or(0))).collect();
+            items.sort();
+            items.into_iter().rev().take(30).collect::<Vec<_>>()
+                .into_iter().rev()
+                .map(|(d, t)| json!({"date": d, "tokens": t})).collect()
+        })
+        .unwrap_or_else(|| daily_map.into_iter().rev().take(30).collect::<Vec<_>>()
+            .into_iter().rev()
+            .map(|(d, t)| json!({"date": d, "tokens": t})).collect());
     // 累计优先读独立计数器，没有则用历史汇总兜底
     let (ap, ac) = std::fs::read_to_string(format!("{path}.tokens"))
         .ok()

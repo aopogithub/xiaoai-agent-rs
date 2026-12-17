@@ -120,6 +120,25 @@ fn record_history(path: &str, user: &str, reply: &str, latency_s: f64, pt: u64, 
         let _ = std::fs::write(&counter_path,
             serde_json::json!({"prompt": ap, "completion": ac}).to_string());
     }
+    // 日统计独立文件（图表用，不受历史滚动影响）
+    {
+        let daily_path = format!("{path}.daily");
+        let mut daily: serde_json::Map<String, serde_json::Value> =
+            std::fs::read_to_string(&daily_path).ok()
+                .and_then(|c| serde_json::from_str::<serde_json::Value>(&c).ok())
+                .and_then(|v| v.as_object().cloned())
+                .unwrap_or_default();
+        let date = &time[..10];
+        let cur = daily.get(date).and_then(|v| v.as_u64()).unwrap_or(0);
+        daily.insert(date.to_string(), serde_json::json!(cur + pt + ct));
+        // 只留最近 60 天
+        if daily.len() > 60 {
+            let mut keys: Vec<String> = daily.keys().cloned().collect();
+            keys.sort();
+            for k in keys[..keys.len() - 60].to_vec() { daily.remove(&k); }
+        }
+        let _ = std::fs::write(&daily_path, serde_json::Value::Object(daily).to_string());
+    }
     // 只保留最近 1000 条
     if let Ok(content) = std::fs::read_to_string(path) {
         let lines: Vec<&str> = content.lines().collect();

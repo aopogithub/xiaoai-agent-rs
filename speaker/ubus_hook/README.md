@@ -10,6 +10,9 @@
   （`player_play_url`、`player_play_music`、`player_play_operation`）
   一律会被吞掉：不执行真实 ubus 调用，直接返回成功，并在日志中记为
   `suppress obj=...`，不再检查 `/tmp` 下的 flag。
+- 非观测模式下同时吞掉 `mico_aivs_lab` 对 `/tmp/tts/` 的 `write` / `fwrite`，
+  作为流式与文件 TTS 音频通道的兜底（日志记为 `suppress write ...`）。
+- 不拦截 `sendto` 控制帧，也不拦截 `mibrain` / `miio` / `alarm` 等业务调用。
 - 钩子只对 `mico_aivs_lab` 生效，不影响 xiaoai-agent-rs 自己发起的
   `mibrain text_to_speech` / `mediaplayer` 调用。
 
@@ -18,10 +21,30 @@
 - `ubus_lookup_id`：记录对象名到 id 的映射
 - `ubus_invoke_fd`：记录 `obj`、`method`、`timeout`、`fd` 和解码后的 blobmsg 参数
 - `system` / `popen`：记录 shell 命令
-- `sendto`：设置 `XIAODU_UBUS_HOOK_SENDTO=1` 时记录前 300 条摘要
+- `sendto`：设置 `XIAODU_UBUS_HOOK_SENDTO=1` 时记录 fd、长度、目标地址和前 32 字节
+- `write` / `fwrite`：设置 `XIAODU_UBUS_HOOK_IO=1` 时记录 fd、长度、路径和前 32 字节
+
+观测开关：
+
+- `XIAODU_UBUS_HOOK_OBSERVE=1`：只记录不拦截，并隐式打开 SENDTO / IO 日志
+- `XIAODU_UBUS_HOOK_SENDTO=1`：记录 `sendto`
+- `XIAODU_UBUS_HOOK_IO=1`：记录 `write` / `fwrite`
 
 日志默认写到音箱的 `/tmp/xiaodu_ubus_hook.log`，可用 `XIAODU_UBUS_LOG` 覆盖。
 钩子只在 `/proc/self/exe` 为 `mico_aivs_lab` 时生效，不会影响其子进程。
+
+## 流式播报观测结论（ROM 1.62.41）
+
+- `mico_aivs_lab` 的 `sendto` 都是小控制帧（约 6～164 字节），目标是
+  `/tmp/mibrain_service/usock/common.usock` 和 `/tmp/mipns/usock/speech.usock`，
+  不携带音频数据；`mipns` 的 `speech.usock` 不是流式 TTS 音频通道。
+- `Speak`（文件 TTS）和 `SpeakStream`（流式 TTS）最终都会调用
+  `mediaplayer.player_play_url`，URL 指向
+  `http://localhost:8888//tmp/tts/tts_<dialog>_<ts>.mp3`。
+- 流式会话中 `mico_aivs_lab` 通过 `write` 持续写入 `/tmp/tts/` 下的 FIFO，
+  `nano_httpd` 提供 HTTP，`mediaplayer` 拉流播放；普通 TTS 也写入同一目录。
+- 因此正常模式同时拦截 `player_play*` 和 `/tmp/tts/` 写入；`sendto` 与云端家电
+  执行链路保持放行。
 
 ## 构建
 
@@ -52,6 +75,9 @@ procd_set_param env \
     LD_PRELOAD=/data/xiaoai-hook/libxiaodu_ubus_hook.so \
     XIAODU_UBUS_HOOK_SENDTO=1
 ```
+
+需要只观测不拦截时，临时加上 `XIAODU_UBUS_HOOK_OBSERVE=1`，观察完成后移除并重启
+`mico_aivs_lab`。
 
 然后重启 `mico_aivs_lab`。实验结束后移除该环境变量并重启，恢复原厂启动方式。
 不要使用 `killall` 直接杀原厂进程。

@@ -22,6 +22,7 @@
 #define MAX_LOG_LINES 20000
 #define MAX_SENDTO_LINES 5000
 #define MAX_IO_LINES 5000
+#define MAX_TTS_SUPPRESS_LOGS 16
 #define MAX_FIELDS 1400
 #define MAX_LINE 2048
 
@@ -83,6 +84,7 @@ static int log_fd = -1;
 static u32 log_count;
 static u32 sendto_count;
 static u32 io_count;
+static u32 tts_suppress_count;
 static volatile int init_lock;
 static volatile int initialized;
 static volatile int object_lock;
@@ -151,6 +153,13 @@ static int c_streq(const char *a, const char *b)
         b++;
     }
     return *a == *b;
+}
+
+static int is_tts_write_path(const char *path)
+{
+    if (!path)
+        return 0;
+    return c_streq(path, "/tmp/tts") || starts_with(path, "/tmp/tts/");
 }
 
 static int should_suppress(const char *object_name, const char *method)
@@ -549,6 +558,28 @@ static void log_line(const char *line)
     spin_unlock(&log_lock);
 }
 
+static void log_tts_write_suppressed(const char *op, int fd,
+                                     const char *path, u32 len)
+{
+    char line[MAX_LINE];
+    u32 pos = 0;
+    u32 suppress_no = __atomic_add_fetch(&tts_suppress_count, 1,
+                                          __ATOMIC_RELAXED);
+
+    if (!log_io && suppress_no > MAX_TTS_SUPPRESS_LOGS)
+        return;
+
+    append_str(line, sizeof(line), &pos, "suppress ");
+    append_str(line, sizeof(line), &pos, op);
+    append_str(line, sizeof(line), &pos, " fd=");
+    append_i32_dec(line, sizeof(line), &pos, fd);
+    append_str(line, sizeof(line), &pos, " len=");
+    append_u32_dec(line, sizeof(line), &pos, len);
+    append_str(line, sizeof(line), &pos, " path=");
+    append_escaped(line, sizeof(line), &pos, path, (u32)c_strlen(path));
+    log_line(line);
+}
+
 static void resolve_real_functions(void)
 {
     real_ubus_invoke_fd = (ubus_invoke_fd_fn)dlsym(RTLD_NEXT, "ubus_invoke_fd");
@@ -778,10 +809,14 @@ ssize write(int fd, const void *buf, usize count)
             return (ssize)syscall(4, fd, buf, count);
     }
     ensure_initialized();
-    if (target_process && log_io && count > 0 && fd > 2 && fd != log_fd) {
+    if (target_process && count > 0 && fd > 2 && fd != log_fd) {
         char path[256];
         format_fd_path(fd, path, sizeof(path));
-        if (!is_inet_socket(fd) &&
+        if (!observe_mode && is_tts_write_path(path)) {
+            log_tts_write_suppressed("write", fd, path, (u32)count);
+            return (ssize)count;
+        }
+        if (log_io && !is_inet_socket(fd) &&
             (count >= 32 || starts_with(path, "/tmp/"))) {
             u32 log_no = __atomic_add_fetch(&io_count, 1, __ATOMIC_RELAXED);
             if (log_no <= MAX_IO_LINES) {
@@ -813,13 +848,17 @@ u32 fwrite(const void *ptr, u32 size, u32 nmemb, void *stream)
     if (!real_fwrite)
         return 0;
     ensure_initialized();
-    if (target_process && log_io && ptr && size > 0 && nmemb > 0) {
+    if (target_process && ptr && size > 0 && nmemb > 0) {
         int fd = real_fileno ? real_fileno(stream) : -1;
         if (fd > 2 && fd != log_fd) {
             char path[256];
             u32 total = size * nmemb;
             format_fd_path(fd, path, sizeof(path));
-            if (!is_inet_socket(fd) &&
+            if (!observe_mode && is_tts_write_path(path)) {
+                log_tts_write_suppressed("fwrite", fd, path, total);
+                return nmemb;
+            }
+            if (log_io && !is_inet_socket(fd) &&
                 (total >= 32 || starts_with(path, "/tmp/"))) {
                 u32 log_no = __atomic_add_fetch(&io_count, 1, __ATOMIC_RELAXED);
                 if (log_no <= MAX_IO_LINES) {
