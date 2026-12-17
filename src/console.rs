@@ -517,6 +517,12 @@ fn token_stats(path: &str) -> Value {
             }
         }
     }
+    // 累计优先读独立计数器，没有则用历史汇总兜底
+    let (ap, ac) = std::fs::read_to_string(format!("{path}.tokens"))
+        .ok()
+        .and_then(|c| serde_json::from_str::<Value>(&c).ok())
+        .map(|v| (v["prompt"].as_u64().unwrap_or(ap), v["completion"].as_u64().unwrap_or(ac)))
+        .unwrap_or((ap, ac));
     json!({"today_prompt": tp, "today_completion": tc,
            "total_prompt": ap, "total_completion": ac})
 }

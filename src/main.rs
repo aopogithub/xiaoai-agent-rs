@@ -108,6 +108,18 @@ fn record_history(path: &str, user: &str, reply: &str, latency_s: f64, pt: u64, 
     if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
         let _ = writeln!(f, "{entry}");
     }
+    // 累计 token 独立计数器（不受历史滚动删除影响）
+    {
+        let counter_path = format!("{path}.tokens");
+        let (mut ap, mut ac) = std::fs::read_to_string(&counter_path)
+            .ok()
+            .and_then(|c| serde_json::from_str::<serde_json::Value>(&c).ok())
+            .map(|v| (v["prompt"].as_u64().unwrap_or(0), v["completion"].as_u64().unwrap_or(0)))
+            .unwrap_or((0, 0));
+        ap += pt; ac += ct;
+        let _ = std::fs::write(&counter_path,
+            serde_json::json!({"prompt": ap, "completion": ac}).to_string());
+    }
     // 只保留最近 1000 条
     if let Ok(content) = std::fs::read_to_string(path) {
         let lines: Vec<&str> = content.lines().collect();
