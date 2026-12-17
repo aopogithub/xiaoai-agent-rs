@@ -355,15 +355,24 @@ function drawBars(id, data) {
   x.fillStyle = dark ? '#8b93a7' : '#667085'; x.font = '10px sans-serif';
   if (!data.length) { x.fillText('暂无数据', 8, 20); return; }
   const max = Math.max(...data.map(d => d.tokens), 1);
-  const bw = Math.max(2, (w - 40) / data.length - 2);
+  // 纵轴刻度：0/25/50/75/100%
+  x.strokeStyle = dark ? '#2a2f3d' : '#e4e7ec'; x.lineWidth = 1;
+  x.fillStyle = dark ? '#8b93a7' : '#667085'; x.textAlign = 'right';
+  [0, .25, .5, .75, 1].forEach(f => {
+    const y = h - 24 - (h - 40) * f;
+    x.beginPath(); x.moveTo(44, y); x.lineTo(w - 4, y); x.stroke();
+    const v = Math.round(max * f);
+    x.fillText(v >= 10000 ? (v/10000).toFixed(1) + '万' : v.toLocaleString(), 42, y + 3);
+  });
+  x.textAlign = 'left';
+  const bw = Math.max(2, (w - 54) / data.length - 2);
   data.forEach((d, i) => {
     const bh = (h - 40) * d.tokens / max;
     x.fillStyle = '#4f8cff';
-    x.fillRect(30 + i * (bw + 2), h - 24 - bh, bw, bh);
+    x.fillRect(46 + i * (bw + 2), h - 24 - bh, bw, bh);
   });
   x.fillStyle = dark ? '#8b93a7' : '#667085';
-  x.fillText(max.toLocaleString(), 2, 12);
-  x.fillText(data[0].date.slice(5), 30, h - 8);
+  x.fillText(data[0].date.slice(5), 46, h - 8);
   const last = data[data.length - 1].date.slice(5);
   x.fillText(last, w - 34, h - 8);
 }
@@ -374,24 +383,27 @@ function drawSys() {
   c.width = w * dpr; c.height = h * dpr;
   const x = c.getContext('2d'); x.scale(dpr, dpr);
   const dark = document.documentElement.dataset.theme !== 'light';
-  x.strokeStyle = dark ? '#2a2f3d' : '#e4e7ec';
-  [0.25, 0.5, 0.75].forEach(f => {
-    x.beginPath(); x.moveTo(30, h * f); x.lineTo(w - 4, h * f); x.stroke();
-  });
+  x.strokeStyle = dark ? '#2a2f3d' : '#e4e7ec'; x.lineWidth = 1;
   x.fillStyle = dark ? '#8b93a7' : '#667085'; x.font = '10px sans-serif';
-  x.fillText('100%', 0, 12); x.fillText('0%', 8, h - 8);
+  x.textAlign = 'right';
+  [0, 25, 50, 75, 100].forEach(v => {
+    const y = h - 16 - (h - 32) * v / 100;
+    x.beginPath(); x.moveTo(34, y); x.lineTo(w - 4, y); x.stroke();
+    x.fillText(v + '%', 32, y + 3);
+  });
+  x.textAlign = 'left';
   const line = (key, color) => {
     x.strokeStyle = color; x.lineWidth = 1.6; x.beginPath();
     sysHist.forEach((p, i) => {
-      const px = 30 + (w - 36) * i / 59;
+      const px = 36 + (w - 42) * i / 59;
       const py = h - 16 - (h - 32) * Math.min(p[key], 100) / 100;
       i ? x.lineTo(px, py) : x.moveTo(px, py);
     });
     x.stroke();
   };
   line('cpu', '#4f8cff'); line('mem', '#f2994a');
-  x.fillStyle = '#4f8cff'; x.fillText('CPU', 34, 12);
-  x.fillStyle = '#f2994a'; x.fillText('内存', 64, 12);
+  x.fillStyle = '#4f8cff'; x.fillText('CPU', 38, 12);
+  x.fillStyle = '#f2994a'; x.fillText('内存', 68, 12);
 }
 async function pollSys() {
   if (currentPage !== 'overview') return;
