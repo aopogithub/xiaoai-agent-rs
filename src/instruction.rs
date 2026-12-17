@@ -88,6 +88,9 @@ fn parse_recognize(line: &str) -> Option<(String, String)> {
 /// 不能用 play=1：播报走 mico_aivs_lab 进程的 player_play_url，
 /// 会被钩子 suppress 误伤；agent 进程不在钩子范围内。
 pub fn speak(text: &str) {
+    // 合成前掐断原厂流式播报：mico TTS 全局状态共享，
+    // 不掐断原厂音频会写进 agent 合成文件
+    stop_native_tts();
     let payload = serde_json::json!({"text": text, "save": 1}).to_string();
     let mut out = String::new();
     for attempt in 0..3 {
@@ -166,4 +169,17 @@ fn looks_like_home(text: &str) -> bool {
         "闹钟", "提醒", "叫醒", "叫我", "定时",
     ];
     KEYS.iter().any(|k| text.contains(k))
+}
+
+/// 掐断原厂流式 TTS：mediaplayer stop 立即静音，
+/// pnshelper event 6 结束原厂会话，阻止后续 SpeakStream 到达
+fn stop_native_tts() {
+    let _ = Command::new("ubus")
+        .args(["-t", "1", "call", "mediaplayer", "player_play_operation",
+               "{\"action\":\"stop\"}"])
+        .output();
+    let _ = Command::new("ubus")
+        .args(["-t", "1", "call", "pnshelper", "event_notify",
+               "{\"src\":3,\"event\":6}"])
+        .output();
 }
