@@ -88,7 +88,7 @@ fn parse_recognize(line: &str) -> Option<(String, String)> {
 /// 不能用 play=1：播报走 mico_aivs_lab 进程的 player_play_url，
 /// 会被钩子 suppress 误伤；agent 进程不在钩子范围内。
 pub fn speak(text: &str) {
-    // 标记 agent 发起的 TTS 合成，钩子 write 拦截须放行标记后数秒内的写入
+    // 标记 agent 发起的 TTS 合成，钩子在标记存在且 mtime 60 秒内时放行 write
     let _ = std::fs::write("/tmp/xiaodu_agent_tts", text);
     let payload = serde_json::json!({"text": text, "save": 1}).to_string();
     let out = match Command::new("ubus")
@@ -120,6 +120,12 @@ pub fn speak(text: &str) {
         Ok(o) => eprintln!("play: {}", String::from_utf8_lossy(&o.stdout).trim()),
         Err(e) => eprintln!("play failed: {e}"),
     }
+    // 播放是异步流式写入，估算播完后删标记（约 4 字/秒 + 5 秒余量）
+    let wait = 5 + text.chars().count() as u64 / 4;
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(wait));
+        let _ = std::fs::remove_file("/tmp/xiaodu_agent_tts");
+    });
 }
 
 /// 识别后短暂收集同 dialog 的 Toast：带 disclaimer 说明是米家
