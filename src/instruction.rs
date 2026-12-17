@@ -1,0 +1,80 @@
+//! 读原厂 instruction.log 截获识别文本（open-xiaoai 同款做法）：
+//! /tmp/mico_aivs_lab/instruction.log 每行一条 JSON 指令，
+//! RecognizeResult 的 payload.results[].text 即识别文本。
+use serde_json::Value;
+use std::io::{Read, Seek, SeekFrom};
+use std::process::Command;
+use std::time::Duration;
+
+pub const INSTRUCTION_LOG: &str = "/tmp/mico_aivs_lab/instruction.log";
+
+/// 轮询监听，识别到最终文本时回调。启动时从文件末尾开始，
+/// 文件变小（原厂清空/重建）则回到开头。
+pub fn monitor<F: FnMut(&str)>(mut on_text: F) {
+    let mut offset: u64 = std::fs::metadata(INSTRUCTION_LOG)
+        .map(|m| m.len())
+        .unwrap_or(0);
+    let mut partial = String::new();
+    let mut last_dialog = String::new();
+    loop {
+        std::thread::sleep(Duration::from_millis(50));
+        let Ok(mut f) = std::fs::File::open(INSTRUCTION_LOG) else {
+            continue;
+        };
+        let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+        if len < offset {
+            offset = 0;
+            partial.clear();
+        }
+        if len == offset {
+            continue;
+        }
+        if f.seek(SeekFrom::Start(offset)).is_err() {
+            continue;
+        }
+        let mut buf = String::new();
+        if f.read_to_string(&mut buf).is_err() {
+            continue;
+        }
+        offset = len;
+        partial.push_str(&buf);
+        while let Some(pos) = partial.find('\n') {
+            let line: String = partial.drain(..=pos).collect();
+            if let Some((dialog, text)) = parse_recognize(line.trim()) {
+                if dialog != last_dialog && !text.is_empty() {
+                    last_dialog = dialog;
+                    on_text(&text);
+                }
+            }
+        }
+    }
+}
+
+fn parse_recognize(line: &str) -> Option<(String, String)> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    if v["header"]["name"].as_str()? != "RecognizeResult" {
+        return None;
+    }
+    if v["payload"]["is_final"].as_bool() != Some(true) {
+        return None;
+    }
+    let dialog = v["header"]["dialog_id"].as_str().unwrap_or("").to_string();
+    let text = v["payload"]["results"][0]["text"]
+        .as_str()
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    Some((dialog, text))
+}
+
+/// 原厂 TTS 播报：ubus call mibrain text_to_speech
+pub fn speak(text: &str) {
+    let payload = serde_json::json!({"text": text, "play": 1}).to_string();
+    match Command::new("ubus")
+        .args(["call", "mibrain", "text_to_speech", &payload])
+        .output()
+    {
+        Ok(o) => eprintln!("tts: {}", String::from_utf8_lossy(&o.stdout).trim()),
+        Err(e) => eprintln!("tts failed: {e}"),
+    }
+}

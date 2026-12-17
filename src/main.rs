@@ -3,6 +3,7 @@
 //! -> 原厂 TTS 播报 / mediaplayer 点歌。
 mod agent;
 mod console;
+mod instruction;
 mod config;
 mod llm;
 mod tools;
@@ -28,9 +29,23 @@ fn main() {
         std::thread::spawn(move || con.serve(port));
     }
 
-    // 守护模式：只跑控制台（钩子接入后改事件循环）
+    // 守护模式：控制台 + instruction.log 监听
     if args.iter().any(|a| a == "--serve") {
-        loop { std::thread::sleep(std::time::Duration::from_secs(3600)); }
+        // 钩子 suppress flag：吞掉原厂播报，只播小度回复
+        let _ = std::fs::write("/tmp/xiaodu_active", "");
+        let history_path = std::env::var("XIAODU_HISTORY")
+            .unwrap_or_else(|_| "history.jsonl".into());
+        instruction::monitor(|text| {
+            eprintln!("heard: {text}");
+            let t0 = std::time::Instant::now();
+            let reply = agent.reply(text);
+            eprintln!("reply: {reply}");
+            record_history(&history_path, text, &reply, t0.elapsed().as_secs_f64());
+            if !reply.is_empty() {
+                instruction::speak(&reply);
+            }
+        });
+        return;
     }
     // 命令行参数直接当一句话（测试用）
     if args.len() > 1 {
@@ -53,5 +68,35 @@ fn main() {
         }
         print!("小度> ");
         let _ = std::io::stdout().flush();
+    }
+}
+
+fn record_history(path: &str, user: &str, reply: &str, latency_s: f64) {
+    use std::io::Write;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    // 本地时间（UTC+8）格式化
+    let t = now + 8 * 3600;
+    let (days, secs) = (t.div_euclid(86400), t.rem_euclid(86400));
+    let (mut y, mut rem) = (1970, days);
+    loop {
+        let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+        let dy = if leap { 366 } else { 365 };
+        if rem < dy { break; }
+        rem -= dy; y += 1;
+    }
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let mdays = [31, if leap {29} else {28}, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let mut m = 0;
+    while rem >= mdays[m] { rem -= mdays[m]; m += 1; }
+    let time = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+        y, m + 1, rem + 1, secs / 3600, secs % 3600 / 60, secs % 60);
+    let entry = serde_json::json!({
+        "time": time, "user": user, "reply": reply, "model": "rust",
+        "prompt_tokens": 0, "completion_tokens": 0,
+        "latency_s": (latency_s * 10.0).round() / 10.0, "tools": [],
+    });
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
+        let _ = writeln!(f, "{entry}");
     }
 }
