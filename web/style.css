@@ -343,3 +343,7 @@ td.time{white-space:nowrap;color:var(--mut)}
 .modal-card input{width:100%;box-sizing:border-box}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
 @media (max-width:760px){.stats{grid-template-columns:repeat(2,1fr)}}
+
+.brand{display:flex;gap:11px;align-items:center}
+.brand-mark{width:42px;height:42px;flex:0 0 42px;border-radius:11px;background:linear-gradient(135deg,#0a84ff,#7c5cff);display:flex;align-items:center;justify-content:center}
+.brand-mark svg{width:30px;height:30px;display:block}
