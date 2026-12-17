@@ -60,7 +60,7 @@
 - `XIAODU_UBUS_HOOK_SENDTO=1`：记录 `sendto`
 - `XIAODU_UBUS_HOOK_IO=1`：记录 `write` / `fwrite`
 
-日志默认写到音箱的 `/tmp/xiaodu_ubus_hook.log`，可用 `XIAODU_UBUS_LOG` 覆盖。
+日志默认写到音箱的 `/tmp/xiaoai_ubus_hook.log`，可用 `XIAODU_UBUS_LOG` 覆盖。
 钩子只在 `/proc/self/exe` 为 `mico_aivs_lab` 时生效，不会影响其子进程。
 
 隔离日志示例：

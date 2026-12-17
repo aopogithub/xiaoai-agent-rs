@@ -31,7 +31,7 @@ done
 
 "$cc" -shared -fPIC -nostdlib -fno-stack-protector -O2 \
     -Wall -Wextra -Wno-unused-parameter \
-    -o "$out" "$here/xiaodu_ubus_hook.c" \
+    -o "$out" "$here/xiaoai_ubus_hook.c" \
     "$libc_dir/libdl.so.2" "$libc_dir/libc.so.6" \
     -Wl,--no-undefined -Wl,-soname,libxiaoai_ubus_hook.so
 

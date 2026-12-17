@@ -1021,7 +1021,7 @@ static void open_log(void)
         return;
     path = getenv("XIAODU_UBUS_LOG");
     if (!path || !path[0])
-        path = "/tmp/xiaodu_ubus_hook.log";
+        path = "/tmp/xiaoai_ubus_hook.log";
     log_fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
 }
 
@@ -1152,7 +1152,7 @@ static void ensure_initialized(void)
     spin_unlock(&init_lock);
 }
 
-__attribute__((constructor)) static void xiaodu_ubus_hook_init(void)
+__attribute__((constructor)) static void xiaoai_ubus_hook_init(void)
 {
     ensure_initialized();
 }
