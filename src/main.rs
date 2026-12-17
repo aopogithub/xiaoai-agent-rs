@@ -41,9 +41,16 @@ fn main() {
             let reply = match &heard.native_done {
                 Some(done) => {
                     eprintln!("native pass, agent silent");
+                    agent.note_native(text);
                     done.clone()
                 }
-                None => agent.reply(text),
+                None => {
+                    let r = agent.reply(text);
+                    if r.contains("[闭嘴]") {
+                        eprintln!("llm chose silence");
+                        String::new()
+                    } else { r }
+                }
             };
             eprintln!("reply: {reply}");
             record_history(&history_path, text, &reply, t0.elapsed().as_secs_f64(), agent.last_prompt_tokens, agent.last_completion_tokens, &agent.last_model, &agent.last_tools);
