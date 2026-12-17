@@ -23,6 +23,7 @@ pub fn monitor<F: FnMut(&Heard)>(mut on_text: F) {
         .unwrap_or(0);
     let mut partial = String::new();
     let mut last_dialog = String::new();
+    let mut last_native_pass: Option<std::time::Instant> = None;
     loop {
         std::thread::sleep(Duration::from_millis(50));
         let Ok(mut f) = std::fs::File::open(INSTRUCTION_LOG) else {
@@ -51,10 +52,16 @@ pub fn monitor<F: FnMut(&Heard)>(mut on_text: F) {
                 if dialog != last_dialog && !text.is_empty() {
                     last_dialog = dialog.clone();
                     // 只有疑似家电指令才等 Toast，普通对话零延迟
-                    let native_done = if looks_like_home(&text) {
+                    // 原厂连续对话：放行后 30 秒内的后续回答也放行
+                    // （如删闹钟时原厂追问「删哪个」，回答无关键词）
+                    let in_native_session = last_native_pass
+                        .map(|t| t.elapsed() < Duration::from_secs(30))
+                        .unwrap_or(false);
+                    let native_done = if looks_like_home(&text) || in_native_session {
                         // 家电/闹钟/提醒：原厂执行+原厂播报，agent 闭嘴。
                         // 写放行标记，钩子按 dialog_id 放行原厂 player_play*；
                         // 流式播报 agent 不 stop 即可。空串=不播报。
+                        last_native_pass = Some(std::time::Instant::now());
                         let _ = std::fs::write("/tmp/xiaodu_allow_dialog", &dialog);
                         Some(String::new())
                     } else {
