@@ -7,6 +7,7 @@ mod instruction;
 mod memory_extract;
 mod config;
 mod llm;
+mod music;
 mod tools;
 
 use std::io::{BufRead, Write};

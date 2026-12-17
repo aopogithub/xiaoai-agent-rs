@@ -23,7 +23,7 @@ pub fn tool_defs() -> Value {
         "type": "function",
         "function": {
             "name": "play_music",
-            "description": "点歌播放：先搜 NAS 曲库，没有再搜网易云，只放原版。",
+            "description": "点歌播放：先搜本地曲库，没有转发原厂音乐服务。",
             "parameters": {
                 "type": "object",
                 "properties": {"query": {"type": "string",
@@ -49,7 +49,7 @@ pub fn tool_defs() -> Value {
 pub fn run_tool(name: &str, args: &Value) -> String {
     match name {
         "exec" => run_exec(args["command"].as_str().unwrap_or("")),
-        "play_music" => "[点歌模块尚未接入]".to_string(),
+        "play_music" => crate::music::play_music(args["query"].as_str().unwrap_or("")),
         "set_loop" => "[点歌模块尚未接入]".to_string(),
         _ => "[未知工具]".to_string(),
     }

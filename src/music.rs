@@ -1,0 +1,125 @@
+//! 点歌：先查本地 Navidrome，精确匹配自己放；
+//! 本地没有就 ai_service 转发原厂音乐服务自己找。
+use serde_json::{json, Value};
+use std::process::Command;
+use std::time::Duration;
+
+const COVER_MARKERS: &[&str] = &[
+    "live", "翻唱", "cover", "remix", "伴奏", "dj版", "钢琴版", "吉他版",
+    "纯音乐", "instrumental", "karaoke", "卡拉ok", "sped up", "slowed",
+    "抖音版", "原唱：", "原唱:",
+];
+
+fn nav_cfg() -> Option<(String, String, String)> {
+    let path = std::env::var("XIAODU_CONFIG").unwrap_or_else(|_| "config.json".into());
+    let cfg: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let n = &cfg["navidrome"];
+    Some((
+        n["base"].as_str()?.trim_end_matches('/').to_string(),
+        n["user"].as_str()?.to_string(),
+        n["password"].as_str()?.to_string(),
+    ))
+}
+
+fn urlenc(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+fn search(query: &str) -> Vec<Value> {
+    let Some((base, user, pass)) = nav_cfg() else { return vec![] };
+    let mut songs = vec![];
+    let mut queries = vec![query.to_string()];
+    if let Some((_, title)) = query.rsplit_once('的') {
+        if !title.trim().is_empty() { queries.push(title.trim().to_string()); }
+    }
+    for q in queries {
+        let url = format!(
+            "{base}/rest/search3?u={}&p={}&v=1.16.1&c=xiaoai-agent&f=json&query={}&songCount=20&albumCount=0&artistCount=0",
+            urlenc(&user), urlenc(&pass), urlenc(&q)
+        );
+        if let Ok(resp) = ureq::get(&url).timeout(Duration::from_secs(8)).call() {
+            if let Ok(data) = resp.into_json::<Value>() {
+                if let Some(arr) = data["subsonic-response"]["searchResult3"]["song"].as_array() {
+                    songs.extend(arr.iter().cloned());
+                }
+            }
+        }
+    }
+    songs
+}
+
+fn stream_url(id: &str) -> Option<String> {
+    let (base, user, pass) = nav_cfg()?;
+    Some(format!(
+        "{base}/rest/stream?id={}&u={}&p={}&v=1.16.1&c=xiaoai-agent&format=mp3&maxBitRate=320",
+        urlenc(id), urlenc(&user), urlenc(&pass)
+    ))
+}
+
+fn play_url(url: &str) -> bool {
+    let payload = json!({"url": url, "type": 1, "media": "music"}).to_string();
+    Command::new("ubus")
+        .args(["call", "mediaplayer", "player_play_url", &payload])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).contains("\"code\": 0")
+            || String::from_utf8_lossy(&o.stdout).contains("\"code\":0"))
+        .unwrap_or(false)
+}
+
+/// 转发原厂音乐服务：ai_service 喂文本，原厂自己搜歌播放（无确认语）
+fn forward_native(text: &str) {
+    let payload = json!({"nlp": 1, "nlp_text": text, "nlp_execute": 1}).to_string();
+    let _ = Command::new("ubus")
+        .args(["call", "mibrain", "ai_service", &payload])
+        .output();
+}
+
+pub fn play_music(query: &str) -> String {
+    let query = query.trim().trim_matches(|c| c == '《' || c == '》');
+    if query.is_empty() {
+        forward_native("随机播放音乐");
+        return "好的，随机放点音乐。".into();
+    }
+    let q = query.to_lowercase();
+    let title_part = query.rsplit('的').next().unwrap_or(query).trim().to_lowercase();
+    let mut cands: Vec<(i32, Value)> = search(query)
+        .into_iter()
+        .filter_map(|s| {
+            let title = s["title"].as_str().unwrap_or("").to_lowercase();
+            let artist = s["artist"].as_str().unwrap_or("").to_lowercase();
+            let album = s["album"].as_str().unwrap_or("").to_lowercase();
+            let text = format!("{title} {album}");
+            if COVER_MARKERS.iter().any(|m| text.contains(m) && !q.contains(m)) {
+                return None;
+            }
+            let mut score = 0;
+            if title == title_part { score += 20; }
+            else if title.contains(&title_part) || q.contains(&title) { score += 10; }
+            if !artist.is_empty() && q.contains(&artist) && artist != title { score += 10; }
+            if score >= 20 { Some((score, s)) } else { None }
+        })
+        .collect();
+    cands.sort_by_key(|(sc, _)| -*sc);
+    if let Some((_, song)) = cands.first() {
+        let title = song["title"].as_str().unwrap_or("");
+        let artist = song["artist"].as_str().unwrap_or("");
+        if let Some(url) = song["id"].as_str().and_then(stream_url) {
+            if play_url(&url) {
+                return format!("正在播放{artist}的《{title}》。");
+            }
+        }
+        return "播放失败。".into();
+    }
+    // 本地没有：转发原厂自己找
+    forward_native(&format!("播放{query}"));
+    format!("本地曲库没有《{title_part}》，让小爱找一下。")
+}
