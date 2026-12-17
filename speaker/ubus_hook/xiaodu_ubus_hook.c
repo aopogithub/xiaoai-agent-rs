@@ -27,6 +27,7 @@
 #define MAX_FIELDS 1400
 #define MAX_LINE 2048
 #define AGENT_TTS_MARKER "/tmp/xiaodu_agent_tts"
+#define ALLOW_DIALOG_MARKER "/tmp/xiaodu_allow_dialog"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -168,20 +169,30 @@ static int is_tts_write_path(const char *path)
     return c_streq(path, "/tmp/tts") || starts_with(path, "/tmp/tts/");
 }
 
+static ssize read_marker_file(const char *path, char *buf, u32 cap)
+{
+    int fd;
+    ssize n;
+
+    fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return 0;
+    n = read(fd, buf, cap);
+    close(fd);
+    if (n <= 0 || n >= (ssize)cap)
+        return 0;
+    return n;
+}
+
 static int is_agent_tts_path(const char *path)
 {
     char marker[256];
     ssize n;
-    int fd;
     usize len;
 
     if (!path)
         return 0;
-    fd = open(AGENT_TTS_MARKER, O_RDONLY | O_CLOEXEC);
-    if (fd < 0)
-        return 0;
-    n = read(fd, marker, sizeof(marker));
-    close(fd);
+    n = read_marker_file(AGENT_TTS_MARKER, marker, sizeof(marker));
     if (n <= 0)
         return 0;
     len = c_strlen(path);
@@ -196,6 +207,41 @@ static int is_seekable_fd(int fd)
     long pos = lseek(fd, 0, 1);
     *__errno_location() = saved_errno;
     return pos >= 0;
+}
+
+static int is_allowed_dialog(const char *dialog, u32 dialog_len)
+{
+    char marker[256];
+    ssize n;
+
+    if (!dialog || dialog_len == 0)
+        return 0;
+    n = read_marker_file(ALLOW_DIALOG_MARKER, marker, sizeof(marker));
+    if (n <= 0 || (u32)n != dialog_len)
+        return 0;
+    return __builtin_memcmp(dialog, marker, dialog_len) == 0;
+}
+
+static int is_allowed_tts_dialog_path(const char *path)
+{
+    static const char prefix[] = "/tmp/tts/tts_";
+    const char *start;
+    const char *p;
+    const char *last_us = 0;
+    const char *prev_us = 0;
+
+    if (!path || !starts_with(path, prefix))
+        return 0;
+    start = path + sizeof(prefix) - 1;
+    for (p = start; *p; p++) {
+        if (*p == '_') {
+            prev_us = last_us;
+            last_us = p;
+        }
+    }
+    if (!prev_us || prev_us <= start)
+        return 0;
+    return is_allowed_dialog(start, (u32)(prev_us - start));
 }
 
 static int should_suppress(const char *object_name, const char *method)
@@ -538,6 +584,74 @@ static void decode_message(struct blob_attr *msg, char *out, u32 cap)
         append_str(out, cap, &pos, "{}");
 }
 
+static int find_blob_string_attr(const struct blob_attr *msg, const char *key,
+                                 const char **out, u32 *out_len)
+{
+    const u8 *data;
+    u32 id_len;
+    u32 payload_len;
+    u32 off = 0;
+    usize key_len;
+
+    if (!msg || !key)
+        return 0;
+    key_len = c_strlen(key);
+    id_len = read_be32((const u8 *)msg);
+    if ((id_len & BLOB_ATTR_LEN_MASK) < 4)
+        return 0;
+    payload_len = (id_len & BLOB_ATTR_LEN_MASK) - 4;
+    data = (const u8 *)msg + 4;
+    while (off + 4 <= payload_len) {
+        u32 attr_id_len = read_be32(data + off);
+        u32 raw_len = attr_id_len & BLOB_ATTR_LEN_MASK;
+        u32 type = (attr_id_len & BLOB_ATTR_ID_MASK) >> 24;
+        int extended = (attr_id_len & BLOB_ATTR_EXTENDED) != 0;
+        u32 pad_len;
+
+        if (raw_len < 4 || off + raw_len > payload_len)
+            break;
+        if (extended) {
+            const u8 *payload = data + off + 4;
+            u32 payload_len_attr = raw_len - 4;
+            if (payload_len_attr >= 2) {
+                u32 name_len = read_be16(payload);
+                u32 hdr_len = (2 + name_len + 1 + 3) & ~3u;
+                if (hdr_len <= payload_len_attr) {
+                    const char *name = (const char *)(payload + 2);
+                    const u8 *value = payload + hdr_len;
+                    u32 value_len = payload_len_attr - hdr_len;
+                    if ((usize)name_len == key_len &&
+                        __builtin_memcmp(name, key, name_len) == 0) {
+                        u32 len = 0;
+                        if (type != BLOBMSG_TYPE_STRING)
+                            return 0;
+                        while (len < value_len && value[len])
+                            len++;
+                        *out = (const char *)value;
+                        *out_len = len;
+                        return 1;
+                    }
+                }
+            }
+        }
+        pad_len = (raw_len + 3) & ~3u;
+        if (pad_len == 0 || off + pad_len <= off)
+            break;
+        off += pad_len;
+    }
+    return 0;
+}
+
+static int is_allowed_ubus_dialog(const struct blob_attr *msg)
+{
+    const char *dialog = 0;
+    u32 dialog_len = 0;
+
+    if (!find_blob_string_attr(msg, "dialog_id", &dialog, &dialog_len))
+        return 0;
+    return is_allowed_dialog(dialog, dialog_len);
+}
+
 static void open_log(void)
 {
     const char *path;
@@ -738,6 +852,8 @@ int ubus_invoke_fd(void *ctx, u32 obj, const char *method,
 
     get_object_name(obj, object_name, sizeof(object_name));
     suppressed = should_suppress(object_name, method);
+    if (suppressed && is_allowed_ubus_dialog(msg))
+        suppressed = 0;
     decode_message(msg, fields, sizeof(fields));
     append_str(line, sizeof(line), &pos,
                suppressed ? "suppress obj=" : "invoke obj=");
@@ -849,7 +965,8 @@ ssize write(int fd, const void *buf, usize count)
         char path[256];
         format_fd_path(fd, path, sizeof(path));
         if (!observe_mode && is_tts_write_path(path) &&
-            !is_agent_tts_path(path) && !is_seekable_fd(fd)) {
+            !is_seekable_fd(fd) && !is_agent_tts_path(path) &&
+            !is_allowed_tts_dialog_path(path)) {
             log_tts_write_suppressed("write", fd, path, (u32)count);
             return (ssize)count;
         }
@@ -892,7 +1009,8 @@ u32 fwrite(const void *ptr, u32 size, u32 nmemb, void *stream)
             u32 total = size * nmemb;
             format_fd_path(fd, path, sizeof(path));
             if (!observe_mode && is_tts_write_path(path) &&
-                !is_agent_tts_path(path) && !is_seekable_fd(fd)) {
+                !is_seekable_fd(fd) && !is_agent_tts_path(path) &&
+                !is_allowed_tts_dialog_path(path)) {
                 log_tts_write_suppressed("fwrite", fd, path, total);
                 return nmemb;
             }

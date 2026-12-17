@@ -20,7 +20,12 @@
 - 补充：`mibrain text_to_speech` 带 `save=1`（agent TTS）时，`mico_aivs_lab`
   在调用返回前就同步写完 `/tmp/tts/` 下的普通文件，agent 拿到路径后再写标记
   已经晚于全部写入。因此普通文件写入直接放行；原厂 `SpeakStream` 的流式播报
-  写的是 FIFO，仍按上面的标记规则拦截（未命中即吞掉）。
+  写的是 FIFO，未命中放行标记时照常吞掉。
+- 家电/闹钟/提醒类指令放行：钩子每次 suppress 前读取
+  `/tmp/xiaodu_allow_dialog`，对 `player_play*` 从 ubus 参数取 `dialog_id`，
+  对 `/tmp/tts/tts_<dialog_id>_<ts>_<us>.mp3` 从路径取 `dialog_id`，与标记内容
+  逐字节完全一致时放行，否则照常吞掉。标记不删除，dialog_id 每次唯一，
+  旧标记不会匹配新指令。
 - 不拦截 `sendto` 控制帧，也不拦截 `mibrain` / `miio` / `alarm` 等业务调用。
 - 钩子只对 `mico_aivs_lab` 生效，不影响 xiaoai-agent-rs 自己发起的
   `mibrain text_to_speech` / `mediaplayer` 调用。
