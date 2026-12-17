@@ -52,7 +52,10 @@ pub fn monitor<F: FnMut(&Heard)>(mut on_text: F) {
                     last_dialog = dialog.clone();
                     // 只有疑似家电指令才等 Toast，普通对话零延迟
                     let native_done = if looks_like_home(&text) {
-                        collect_native_done(&dialog, &mut offset, &mut partial)
+                        // 家电/闹钟/提醒原厂执行，确认不走 LLM；
+                        // 原厂没给确认语就固定回「好的」
+                        Some(collect_native_done(&dialog, &mut offset, &mut partial)
+                            .unwrap_or_else(|| "好的".to_string()))
                     } else {
                         None
                     };
