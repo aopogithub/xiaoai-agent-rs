@@ -7,3 +7,15 @@
 不再需要桥接器、client 和 Kali 主机。
 
 构建：aarch64-unknown-linux-musl 静态二进制。
+
+## 部署
+
+前置：音箱已刷 OH2P 补丁固件、SSH 已开；本机有 Rust 工具链
+（rustup target add aarch64-unknown-linux-musl，apt install gcc-aarch64-linux-gnu sshpass）。
+
+    SPEAKER_IP=192.168.1.x SSH_PASSWORD=xxx sh install.sh
+
+脚本会：编译 -> 部署钩子到 /data/xiaoai-hook -> 部署 agent 到
+/data/xiaoai-agent（已有配置/记忆/历史不覆盖）-> 写 /data/init.sh
+开机自启 -> 重启原厂语音服务并启动 agent。
+然后打开 http://音箱IP:18802 设置控制台密码、配置模型。
