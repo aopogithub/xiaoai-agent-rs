@@ -88,8 +88,6 @@ fn parse_recognize(line: &str) -> Option<(String, String)> {
 /// 不能用 play=1：播报走 mico_aivs_lab 进程的 player_play_url，
 /// 会被钩子 suppress 误伤；agent 进程不在钩子范围内。
 pub fn speak(text: &str) {
-    // 标记 agent 发起的 TTS 合成，钩子在标记存在且 mtime 60 秒内时放行 write
-    let _ = std::fs::write("/tmp/xiaodu_agent_tts", text);
     let payload = serde_json::json!({"text": text, "save": 1}).to_string();
     let out = match Command::new("ubus")
         .args(["call", "mibrain", "text_to_speech", &payload])
@@ -109,6 +107,8 @@ pub fn speak(text: &str) {
         eprintln!("tts no path: {out}");
         return;
     };
+    // 标记 agent 的 TTS FIFO 路径，钩子只放行写这个文件的 write
+    let _ = std::fs::write("/tmp/xiaodu_agent_tts", path);
     let url = format!("http://localhost:8888/{path}");
     let payload = serde_json::json!({
         "url": url, "type": 1, "media": "mibrain",
