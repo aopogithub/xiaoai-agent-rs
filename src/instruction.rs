@@ -67,14 +67,38 @@ fn parse_recognize(line: &str) -> Option<(String, String)> {
     Some((dialog, text))
 }
 
-/// 原厂 TTS 播报：ubus call mibrain text_to_speech
+/// 原厂 TTS 播报：先合成存文件，再由 agent 自己调 mediaplayer 播放。
+/// 不能用 play=1：播报走 mico_aivs_lab 进程的 player_play_url，
+/// 会被钩子 suppress 误伤；agent 进程不在钩子范围内。
 pub fn speak(text: &str) {
-    let payload = serde_json::json!({"text": text, "play": 1}).to_string();
-    match Command::new("ubus")
+    let payload = serde_json::json!({"text": text, "save": 1, "play": 0}).to_string();
+    let out = match Command::new("ubus")
         .args(["call", "mibrain", "text_to_speech", &payload])
         .output()
     {
-        Ok(o) => eprintln!("tts: {}", String::from_utf8_lossy(&o.stdout).trim()),
-        Err(e) => eprintln!("tts failed: {e}"),
+        Ok(o) => String::from_utf8_lossy(&o.stdout).to_string(),
+        Err(e) => {
+            eprintln!("tts failed: {e}");
+            return;
+        }
+    };
+    let v: Value = serde_json::from_str(&out).unwrap_or(Value::Null);
+    let info: Value = v["info"].as_str()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or(Value::Null);
+    let Some(path) = info["path"].as_str() else {
+        eprintln!("tts no path: {out}");
+        return;
+    };
+    let url = format!("http://localhost:8888/{path}");
+    let payload = serde_json::json!({
+        "url": url, "type": 1, "media": "mibrain",
+    }).to_string();
+    match Command::new("ubus")
+        .args(["call", "mediaplayer", "player_play_url", &payload])
+        .output()
+    {
+        Ok(o) => eprintln!("play: {}", String::from_utf8_lossy(&o.stdout).trim()),
+        Err(e) => eprintln!("play failed: {e}"),
     }
 }
