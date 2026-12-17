@@ -305,14 +305,7 @@ async function saveMemory() {
   if (r.ok) { toast('记忆已保存'); loadMemory(); }
 }
 /* ---------- 音箱 ---------- */
-async function loadSpeaker() {
-  const s = await j('/api/speaker/status');
-  document.getElementById('speakerStats').innerHTML = [
-    ['音箱状态', s.online ? '在线' : '离线'],
-    ['运行时间', fmtUptime(s.uptime_s)],
-    ['内存', s.mem || '-'],
-  ].map(([k, v]) => `<div class="card stat"><div class="stat-v">${esc(v)}</div><div class="lbl">${k}</div></div>`).join('');
-}
+async function loadSpeaker() {}
 function loadAll() { pageLoaders[currentPage](); }
 syncThemeBtn();
 (async () => {

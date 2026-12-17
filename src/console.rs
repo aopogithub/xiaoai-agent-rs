@@ -264,7 +264,10 @@ impl Console {
                 let mem = std::fs::read_to_string(&self.memory_path).unwrap_or_default();
                 json_resp(json!({
                     "ok": true,
-                    "uptime_s": now() - self.start_time,
+                    "uptime_s": std::fs::read_to_string("/proc/uptime").ok()
+                    .and_then(|s| s.split_whitespace().next()
+                        .and_then(|v| v.parse::<f64>().ok()))
+                    .map(|v| v as u64).unwrap_or(now() - self.start_time),
                     "primary": models.first().map(|(p, m)| format!("{p}/{m}")),
                     "fallback": models.get(1).map(|(p, m)| format!("{p}/{m}")),
                     "memory_lines": mem.lines().filter(|l| !l.trim().is_empty()).count(),
