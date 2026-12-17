@@ -178,7 +178,9 @@ impl Console {
                 None => (url.clone(), String::new()),
             };
             let mut body = String::new();
-            let _ = req.as_reader().take(65536).read_to_string(&mut body);
+            if *req.method() == Method::Post {
+                let _ = req.as_reader().take(65536).read_to_string(&mut body);
+            }
             let body_json: Value = serde_json::from_str(&body).unwrap_or_else(|_| json!({}));
             let (status, ctype, payload, extra) =
                 self.handle(req.method(), &path, &query, &body_json, &req);
@@ -372,8 +374,8 @@ fn urldecode(s: &str) -> String {
                 out.push(bytes[i]);
                 i += 1;
             }
-            b'+' => out.push(b' '),
-            b => out.push(b),
+            b'+' => { out.push(b' '); i += 1; }
+            b => { out.push(b); i += 1; }
         }
     }
     String::from_utf8_lossy(&out).to_string()
