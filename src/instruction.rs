@@ -4,13 +4,8 @@
 use serde_json::Value;
 use std::io::{Read, Seek, SeekFrom};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-/// 原厂流式播报是否进行中。mico 的 TTS 是全局单例状态，
-/// agent 合成与原厂流式重叠时原厂音频会写进 agent 的文件，
-/// 合成前必须等原厂流式结束。
-static NATIVE_STREAMING: AtomicBool = AtomicBool::new(false);
 
 pub const INSTRUCTION_LOG: &str = "/tmp/mico_aivs_lab/instruction.log";
 
@@ -54,11 +49,6 @@ pub fn monitor<F: FnMut(&Heard)>(mut on_text: F) {
         partial.push_str(&buf);
         while let Some(pos) = partial.find('\n') {
             let line: String = partial.drain(..=pos).collect();
-            if line.contains("\"SpeakStream\"") || line.contains("\"name\":\"Speak\"") {
-                NATIVE_STREAMING.store(true, Ordering::Relaxed);
-            } else if line.contains("FinishSpeakStream") {
-                NATIVE_STREAMING.store(false, Ordering::Relaxed);
-            }
             if let Some((dialog, text)) = parse_recognize(line.trim()) {
                 if dialog != last_dialog && !text.is_empty() {
                     last_dialog = dialog.clone();
@@ -99,17 +89,7 @@ fn parse_recognize(line: &str) -> Option<(String, String)> {
 /// 原厂 TTS 播报：先合成存文件，再由 agent 自己调 mediaplayer 播放。
 /// 不能用 play=1：播报走 mico_aivs_lab 进程的 player_play_url，
 /// 会被钩子 suppress 误伤；agent 进程不在钩子范围内。
-pub fn speak(text: &str, dialog: &str) {
-    // 等原厂流式播报结束再合成，避免音频串进 agent 文件（最多 5 秒）。
-    // 直接查 instruction.log 尾：监听线程此时被本回复阻塞，标记更新不了。
-    let t0 = std::time::Instant::now();
-    while !native_dialog_done(dialog) && t0.elapsed() < Duration::from_secs(5) {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    if t0.elapsed() > Duration::from_millis(100) {
-        eprintln!("waited native stream {:?}", t0.elapsed());
-    }
-    stop_native_tts();
+pub fn speak(text: &str) {
     let payload = serde_json::json!({"text": text, "save": 1}).to_string();
     let mut out = String::new();
     for attempt in 0..3 {
@@ -190,46 +170,5 @@ fn looks_like_home(text: &str) -> bool {
     KEYS.iter().any(|k| text.contains(k))
 }
 
-/// 掐断原厂流式 TTS：mediaplayer stop 立即静音，
-/// pnshelper event 6 结束原厂会话，阻止后续 SpeakStream 到达
-fn stop_native_tts() {
-    let _ = Command::new("ubus")
-        .args(["-t", "1", "call", "mediaplayer", "player_play_operation",
-               "{\"action\":\"stop\"}"])
-        .output();
-    let _ = Command::new("ubus")
-        .args(["-t", "1", "call", "pnshelper", "event_notify",
-               "{\"src\":3,\"event\":6}"])
-        .output();
-}
 
-/// instruction.log 尾部最后一个流式事件是否为未结束的 SpeakStream
-fn native_streaming() -> bool {
-    use std::io::{Read, Seek, SeekFrom};
-    let Ok(mut f) = std::fs::File::open("/tmp/mico_aivs_lab/instruction.log") else {
-        return false;
-    };
-    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
-    let start = len.saturating_sub(65536);
-    if f.seek(SeekFrom::Start(start)).is_err() { return false; }
-    let mut buf = String::new();
-    if f.read_to_string(&mut buf).is_err() { return false; }
-    let last_speak = buf.rfind("\"SpeakStream\"").unwrap_or(0);
-    let last_finish = buf.rfind("FinishSpeakStream").unwrap_or(0);
-    last_speak > last_finish
-}
 
-/// 原厂 dialog 是否已结束（instruction.log 中该 dialog 出现 Finish）
-fn native_dialog_done(dialog: &str) -> bool {
-    use std::io::{Read, Seek, SeekFrom};
-    if dialog.is_empty() { return true; }
-    let Ok(mut f) = std::fs::File::open("/tmp/mico_aivs_lab/instruction.log") else {
-        return true;
-    };
-    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
-    let start = len.saturating_sub(131072);
-    if f.seek(SeekFrom::Start(start)).is_err() { return true; }
-    let mut buf = String::new();
-    if f.read_to_string(&mut buf).is_err() { return true; }
-    buf.lines().any(|l| l.contains(dialog) && l.contains("\"name\":\"Finish\""))
-}
