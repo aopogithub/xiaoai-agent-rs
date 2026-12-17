@@ -1,0 +1,635 @@
+#define RTLD_NEXT ((void *)-1L)
+
+#define O_WRONLY 1
+#define O_CREAT 0100
+#define O_APPEND 02000
+#define O_CLOEXEC 02000000
+
+#define BLOB_ATTR_ID_MASK 0x7f000000u
+#define BLOB_ATTR_LEN_MASK 0x00ffffffu
+#define BLOB_ATTR_EXTENDED 0x80000000u
+
+#define BLOBMSG_TYPE_ARRAY 1
+#define BLOBMSG_TYPE_TABLE 2
+#define BLOBMSG_TYPE_STRING 3
+#define BLOBMSG_TYPE_INT64 4
+#define BLOBMSG_TYPE_INT32 5
+#define BLOBMSG_TYPE_INT16 6
+#define BLOBMSG_TYPE_INT8 7
+#define BLOBMSG_TYPE_DOUBLE 8
+
+#define MAX_OBJECTS 64
+#define MAX_LOG_LINES 5000
+#define MAX_SENDTO_LINES 300
+#define MAX_FIELDS 1400
+#define MAX_LINE 2048
+
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef unsigned int u32;
+typedef signed int s32;
+typedef unsigned long usize;
+typedef long ssize;
+
+struct timeval {
+    long tv_sec;
+    long tv_usec;
+};
+
+struct blob_attr {
+    u32 id_len;
+    u8 data[];
+} __attribute__((packed));
+
+typedef int (*ubus_invoke_fd_fn)(void *ctx, u32 obj, const char *method,
+                                 struct blob_attr *msg, void *cb, void *priv,
+                                 int timeout, int fd);
+typedef int (*ubus_lookup_id_fn)(void *ctx, const char *path, u32 *id);
+typedef int (*system_fn)(const char *command);
+typedef void *(*popen_fn)(const char *command, const char *type);
+typedef ssize (*sendto_fn)(int fd, const void *buf, usize len, int flags,
+                           const void *addr, unsigned int addrlen);
+
+extern void *dlsym(void *handle, const char *symbol);
+extern int open(const char *path, int flags, ...);
+extern ssize write(int fd, const void *buf, usize count);
+extern ssize readlink(const char *path, char *buf, usize bufsiz);
+extern int gettimeofday(struct timeval *tv, void *tz);
+extern int getpid(void);
+extern char *getenv(const char *name);
+
+static ubus_invoke_fd_fn real_ubus_invoke_fd;
+static ubus_lookup_id_fn real_ubus_lookup_id;
+static system_fn real_system;
+static popen_fn real_popen;
+static sendto_fn real_sendto;
+
+static int target_process;
+static int log_sendto;
+static int log_fd = -1;
+static u32 log_count;
+static u32 sendto_count;
+static volatile int init_lock;
+static volatile int initialized;
+static volatile int object_lock;
+
+struct object_entry {
+    u32 id;
+    char name[64];
+};
+
+static struct object_entry objects[MAX_OBJECTS];
+static int object_count;
+
+static void spin_lock(volatile int *lock)
+{
+    while (__atomic_test_and_set(lock, __ATOMIC_ACQUIRE)) {
+    }
+}
+
+static void spin_unlock(volatile int *lock)
+{
+    __atomic_clear(lock, __ATOMIC_RELEASE);
+}
+
+static usize c_strlen(const char *s)
+{
+    usize n = 0;
+    if (!s)
+        return 0;
+    while (s[n])
+        n++;
+    return n;
+}
+
+static int ends_with(const char *s, const char *suffix)
+{
+    usize slen = c_strlen(s);
+    usize suflen = c_strlen(suffix);
+    if (slen < suflen)
+        return 0;
+    return __builtin_memcmp(s + slen - suflen, suffix, suflen) == 0;
+}
+
+static int starts_with(const char *s, const char *prefix)
+{
+    if (!s || !prefix)
+        return 0;
+    while (*prefix) {
+        if (*s != *prefix)
+            return 0;
+        s++;
+        prefix++;
+    }
+    return 1;
+}
+
+static int c_streq(const char *a, const char *b)
+{
+    if (!a || !b)
+        return 0;
+    while (*a && *b) {
+        if (*a != *b)
+            return 0;
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
+static int should_suppress(const char *object_name, const char *method)
+{
+    if (!c_streq(object_name, "mediaplayer"))
+        return 0;
+    if (!starts_with(method, "player_play"))
+        return 0;
+    return 1;
+}
+
+static int is_target_process(void)
+{
+    char path[256];
+    ssize n = readlink("/proc/self/exe", path, sizeof(path) - 1);
+    if (n <= 0)
+        return 0;
+    path[n] = 0;
+    return ends_with(path, "/mico_aivs_lab") || ends_with(path, "mico_aivs_lab");
+}
+
+static u16 read_be16(const u8 *p)
+{
+    return ((u16)p[0] << 8) | (u16)p[1];
+}
+
+static u32 read_be32(const u8 *p)
+{
+    return ((u32)p[0] << 24) | ((u32)p[1] << 16) |
+           ((u32)p[2] << 8) | (u32)p[3];
+}
+
+static void append_char(char *out, u32 cap, u32 *pos, char c)
+{
+    if (*pos + 1 < cap) {
+        out[*pos] = c;
+        (*pos)++;
+        out[*pos] = 0;
+    }
+}
+
+static void append_str(char *out, u32 cap, u32 *pos, const char *s)
+{
+    if (!s)
+        s = "<null>";
+    while (*s)
+        append_char(out, cap, pos, *s++);
+}
+
+static void append_u32_dec(char *out, u32 cap, u32 *pos, u32 value)
+{
+    char buf[12];
+    int n = 0;
+    if (value == 0) {
+        append_char(out, cap, pos, '0');
+        return;
+    }
+    while (value > 0 && n < (int)sizeof(buf)) {
+        buf[n++] = (char)('0' + (value % 10));
+        value /= 10;
+    }
+    while (n > 0)
+        append_char(out, cap, pos, buf[--n]);
+}
+
+static void append_i32_dec(char *out, u32 cap, u32 *pos, s32 value)
+{
+    if (value < 0) {
+        append_char(out, cap, pos, '-');
+        append_u32_dec(out, cap, pos, (u32)(-(value + 1)) + 1u);
+        return;
+    }
+    append_u32_dec(out, cap, pos, (u32)value);
+}
+
+static void append_hex_u32(char *out, u32 cap, u32 *pos, u32 value)
+{
+    static const char hex[] = "0123456789abcdef";
+    int shift;
+    for (shift = 28; shift >= 0; shift -= 4)
+        append_char(out, cap, pos, hex[(value >> shift) & 0xf]);
+}
+
+static void append_escaped(char *out, u32 cap, u32 *pos, const char *s, u32 len)
+{
+    static const char hex[] = "0123456789abcdef";
+    u32 i;
+    for (i = 0; i < len && s[i]; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == '"' || c == '\\') {
+            append_char(out, cap, pos, '\\');
+            append_char(out, cap, pos, (char)c);
+        } else if (c >= 0x20 && c != 0x7f) {
+            append_char(out, cap, pos, (char)c);
+        } else {
+            append_str(out, cap, pos, "\\x");
+            append_char(out, cap, pos, hex[c >> 4]);
+            append_char(out, cap, pos, hex[c & 0xf]);
+        }
+    }
+}
+
+static void decode_blob_list(const u8 *data, u32 len, char *out, u32 cap,
+                             u32 *pos, int depth);
+
+static void decode_blob_attr(const u8 *data, u32 raw_len, char *out, u32 cap,
+                             u32 *pos, int depth)
+{
+    u32 id_len = read_be32(data);
+    u32 type = (id_len & BLOB_ATTR_ID_MASK) >> 24;
+    int extended = (id_len & BLOB_ATTR_EXTENDED) != 0;
+    const u8 *payload = data + 4;
+    u32 payload_len = raw_len - 4;
+    const char *name = 0;
+    u32 name_len = 0;
+    const u8 *value = payload;
+    u32 value_len = payload_len;
+
+    if (extended) {
+        u32 hdr_len;
+        if (payload_len < 2)
+            return;
+        name_len = read_be16(payload);
+        hdr_len = (2 + name_len + 1 + 3) & ~3u;
+        if (hdr_len > payload_len)
+            return;
+        name = (const char *)(payload + 2);
+        value = payload + hdr_len;
+        value_len = payload_len - hdr_len;
+    }
+
+    if (name && name_len > 0) {
+        append_escaped(out, cap, pos, name, name_len);
+        append_char(out, cap, pos, '=');
+    }
+
+    switch (type) {
+    case BLOBMSG_TYPE_ARRAY:
+        append_char(out, cap, pos, '[');
+        if (depth < 4)
+            decode_blob_list(value, value_len, out, cap, pos, depth + 1);
+        append_char(out, cap, pos, ']');
+        break;
+    case BLOBMSG_TYPE_TABLE:
+        append_char(out, cap, pos, '{');
+        if (depth < 4)
+            decode_blob_list(value, value_len, out, cap, pos, depth + 1);
+        append_char(out, cap, pos, '}');
+        break;
+    case BLOBMSG_TYPE_STRING:
+        append_char(out, cap, pos, '"');
+        append_escaped(out, cap, pos, (const char *)value, value_len);
+        append_char(out, cap, pos, '"');
+        break;
+    case BLOBMSG_TYPE_INT64:
+        if (value_len >= 8) {
+            append_str(out, cap, pos, "0x");
+            append_hex_u32(out, cap, pos, read_be32(value));
+            append_hex_u32(out, cap, pos, read_be32(value + 4));
+        } else {
+            append_str(out, cap, pos, "<int64>");
+        }
+        break;
+    case BLOBMSG_TYPE_INT32:
+        if (value_len >= 4)
+            append_i32_dec(out, cap, pos, (s32)read_be32(value));
+        else
+            append_str(out, cap, pos, "<int32>");
+        break;
+    case BLOBMSG_TYPE_INT16:
+        if (value_len >= 2)
+            append_i32_dec(out, cap, pos, (s32)(short)read_be16(value));
+        else
+            append_str(out, cap, pos, "<int16>");
+        break;
+    case BLOBMSG_TYPE_INT8:
+        if (value_len >= 1)
+            append_i32_dec(out, cap, pos, (s32)(signed char)value[0]);
+        else
+            append_str(out, cap, pos, "<int8>");
+        break;
+    case BLOBMSG_TYPE_DOUBLE:
+        append_str(out, cap, pos, "<double>");
+        break;
+    default:
+        append_str(out, cap, pos, "<type=");
+        append_u32_dec(out, cap, pos, type);
+        append_char(out, cap, pos, '>');
+        break;
+    }
+}
+
+static void decode_blob_list(const u8 *data, u32 len, char *out, u32 cap,
+                             u32 *pos, int depth)
+{
+    u32 off = 0;
+    int first = 1;
+    while (off + 4 <= len) {
+        u32 id_len = read_be32(data + off);
+        u32 raw_len = id_len & BLOB_ATTR_LEN_MASK;
+        u32 pad_len;
+        if (raw_len < 4 || off + raw_len > len)
+            break;
+        if (!first)
+            append_char(out, cap, pos, ',');
+        first = 0;
+        decode_blob_attr(data + off, raw_len, out, cap, pos, depth);
+        pad_len = (raw_len + 3) & ~3u;
+        if (pad_len == 0 || off + pad_len <= off)
+            break;
+        off += pad_len;
+    }
+}
+
+static void decode_message(struct blob_attr *msg, char *out, u32 cap)
+{
+    u32 id_len;
+    u32 payload_len;
+    u32 pos = 0;
+    out[0] = 0;
+    if (!msg) {
+        append_str(out, cap, &pos, "<null>");
+        return;
+    }
+    id_len = read_be32((const u8 *)msg);
+    if ((id_len & BLOB_ATTR_LEN_MASK) < 4) {
+        append_str(out, cap, &pos, "<invalid>");
+        return;
+    }
+    payload_len = (id_len & BLOB_ATTR_LEN_MASK) - 4;
+    decode_blob_list((const u8 *)msg + 4, payload_len, out, cap, &pos, 0);
+    if (!out[0])
+        append_str(out, cap, &pos, "{}");
+}
+
+static void open_log(void)
+{
+    const char *path;
+    if (log_fd >= 0)
+        return;
+    path = getenv("XIAODU_UBUS_LOG");
+    if (!path || !path[0])
+        path = "/tmp/xiaodu_ubus_hook.log";
+    log_fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+}
+
+static void log_line(const char *line)
+{
+    struct timeval tv;
+    char prefix[96];
+    u32 pos = 0;
+    u32 count;
+
+    if (!target_process || log_fd < 0)
+        return;
+    count = __atomic_add_fetch(&log_count, 1, __ATOMIC_RELAXED);
+    if (count > MAX_LOG_LINES) {
+        if (count == MAX_LOG_LINES + 1) {
+            const char note[] = "[xiaodu-ubus-hook] log line limit reached\012";
+            write(log_fd, note, sizeof(note) - 1);
+        }
+        return;
+    }
+
+    gettimeofday(&tv, 0);
+    append_char(prefix, sizeof(prefix), &pos, '[');
+    append_u32_dec(prefix, sizeof(prefix), &pos, (u32)tv.tv_sec);
+    append_char(prefix, sizeof(prefix), &pos, '.');
+    if (tv.tv_usec < 100000)
+        append_char(prefix, sizeof(prefix), &pos, '0');
+    if (tv.tv_usec < 10000)
+        append_char(prefix, sizeof(prefix), &pos, '0');
+    if (tv.tv_usec < 1000)
+        append_char(prefix, sizeof(prefix), &pos, '0');
+    if (tv.tv_usec < 100)
+        append_char(prefix, sizeof(prefix), &pos, '0');
+    if (tv.tv_usec < 10)
+        append_char(prefix, sizeof(prefix), &pos, '0');
+    append_u32_dec(prefix, sizeof(prefix), &pos, (u32)tv.tv_usec);
+    append_str(prefix, sizeof(prefix), &pos, " pid=");
+    append_u32_dec(prefix, sizeof(prefix), &pos, (u32)getpid());
+    append_str(prefix, sizeof(prefix), &pos, "] ");
+
+    write(log_fd, prefix, pos);
+    write(log_fd, line, c_strlen(line));
+    write(log_fd, "\n", 1);
+}
+
+static void resolve_real_functions(void)
+{
+    real_ubus_invoke_fd = (ubus_invoke_fd_fn)dlsym(RTLD_NEXT, "ubus_invoke_fd");
+    real_ubus_lookup_id = (ubus_lookup_id_fn)dlsym(RTLD_NEXT, "ubus_lookup_id");
+    real_system = (system_fn)dlsym(RTLD_NEXT, "system");
+    real_popen = (popen_fn)dlsym(RTLD_NEXT, "popen");
+    real_sendto = (sendto_fn)dlsym(RTLD_NEXT, "sendto");
+}
+
+static void ensure_initialized(void)
+{
+    if (__atomic_load_n(&initialized, __ATOMIC_ACQUIRE))
+        return;
+    spin_lock(&init_lock);
+    if (!initialized) {
+        target_process = is_target_process();
+        if (target_process) {
+            resolve_real_functions();
+            open_log();
+            log_sendto = getenv("XIAODU_UBUS_HOOK_SENDTO") != 0;
+        }
+        __atomic_store_n(&initialized, 1, __ATOMIC_RELEASE);
+    }
+    spin_unlock(&init_lock);
+}
+
+__attribute__((constructor)) static void xiaodu_ubus_hook_init(void)
+{
+    ensure_initialized();
+}
+
+static void remember_object(u32 id, const char *path)
+{
+    int i;
+    if (!path || !path[0])
+        return;
+    spin_lock(&object_lock);
+    for (i = 0; i < object_count; i++) {
+        if (objects[i].id == id) {
+            usize n = c_strlen(path);
+            if (n >= sizeof(objects[i].name))
+                n = sizeof(objects[i].name) - 1;
+            __builtin_memcpy(objects[i].name, path, n);
+            objects[i].name[n] = 0;
+            spin_unlock(&object_lock);
+            return;
+        }
+    }
+    if (object_count < MAX_OBJECTS) {
+        usize n = c_strlen(path);
+        if (n >= sizeof(objects[object_count].name))
+            n = sizeof(objects[object_count].name) - 1;
+        objects[object_count].id = id;
+        __builtin_memcpy(objects[object_count].name, path, n);
+        objects[object_count].name[n] = 0;
+        object_count++;
+    }
+    spin_unlock(&object_lock);
+}
+
+static void get_object_name(u32 id, char *out, u32 cap)
+{
+    int i;
+    out[0] = 0;
+    spin_lock(&object_lock);
+    for (i = 0; i < object_count; i++) {
+        if (objects[i].id == id) {
+            u32 pos = 0;
+            append_str(out, cap, &pos, objects[i].name);
+            break;
+        }
+    }
+    spin_unlock(&object_lock);
+    if (!out[0]) {
+        u32 pos = 0;
+        append_str(out, cap, &pos, "obj");
+    }
+}
+
+int ubus_lookup_id(void *ctx, const char *path, u32 *id)
+{
+    int rc;
+    ensure_initialized();
+    if (!real_ubus_lookup_id)
+        return -1;
+    rc = real_ubus_lookup_id(ctx, path, id);
+    if (target_process && rc == 0 && id) {
+        char line[256];
+        u32 pos = 0;
+        remember_object(*id, path);
+        append_str(line, sizeof(line), &pos, "lookup path=");
+        append_escaped(line, sizeof(line), &pos, path ? path : "<null>",
+                       path ? (u32)c_strlen(path) : 6);
+        append_str(line, sizeof(line), &pos, " obj=0x");
+        append_hex_u32(line, sizeof(line), &pos, *id);
+        log_line(line);
+    }
+    return rc;
+}
+
+int ubus_invoke_fd(void *ctx, u32 obj, const char *method,
+                   struct blob_attr *msg, void *cb, void *priv,
+                   int timeout, int fd)
+{
+    char object_name[64];
+    char fields[MAX_FIELDS];
+    char line[MAX_LINE];
+    u32 pos = 0;
+    int suppressed;
+
+    ensure_initialized();
+    if (!target_process)
+        return real_ubus_invoke_fd ? real_ubus_invoke_fd(
+            ctx, obj, method, msg, cb, priv, timeout, fd) : -1;
+
+    get_object_name(obj, object_name, sizeof(object_name));
+    suppressed = should_suppress(object_name, method);
+    decode_message(msg, fields, sizeof(fields));
+    append_str(line, sizeof(line), &pos,
+               suppressed ? "suppress obj=" : "invoke obj=");
+    append_str(line, sizeof(line), &pos, object_name);
+    append_str(line, sizeof(line), &pos, "(0x");
+    append_hex_u32(line, sizeof(line), &pos, obj);
+    append_str(line, sizeof(line), &pos, ") method=");
+    append_escaped(line, sizeof(line), &pos, method ? method : "<null>",
+                   method ? (u32)c_strlen(method) : 6);
+    append_str(line, sizeof(line), &pos, " timeout=");
+    append_i32_dec(line, sizeof(line), &pos, timeout);
+    append_str(line, sizeof(line), &pos, " fd=");
+    append_i32_dec(line, sizeof(line), &pos, fd);
+    append_str(line, sizeof(line), &pos, " msg=");
+    append_str(line, sizeof(line), &pos, fields);
+    log_line(line);
+
+    if (suppressed)
+        return 0;
+
+    if (!real_ubus_invoke_fd)
+        return -1;
+    return real_ubus_invoke_fd(ctx, obj, method, msg, cb, priv, timeout, fd);
+}
+
+int system(const char *command)
+{
+    ensure_initialized();
+    if (target_process) {
+        char line[MAX_LINE];
+        u32 pos = 0;
+        append_str(line, sizeof(line), &pos, "system cmd=");
+        append_escaped(line, sizeof(line), &pos,
+                       command ? command : "<null>",
+                       command ? (u32)c_strlen(command) : 6);
+        log_line(line);
+    }
+    if (!real_system)
+        return -1;
+    return real_system(command);
+}
+
+void *popen(const char *command, const char *type)
+{
+    ensure_initialized();
+    if (target_process) {
+        char line[MAX_LINE];
+        u32 pos = 0;
+        append_str(line, sizeof(line), &pos, "popen type=");
+        append_escaped(line, sizeof(line), &pos, type ? type : "<null>",
+                       type ? (u32)c_strlen(type) : 6);
+        append_str(line, sizeof(line), &pos, " cmd=");
+        append_escaped(line, sizeof(line), &pos,
+                       command ? command : "<null>",
+                       command ? (u32)c_strlen(command) : 6);
+        log_line(line);
+    }
+    if (!real_popen)
+        return 0;
+    return real_popen(command, type);
+}
+
+ssize sendto(int fd, const void *buf, usize len, int flags,
+             const void *addr, unsigned int addrlen)
+{
+    ensure_initialized();
+    if (target_process && log_sendto && len > 0) {
+        u32 count = __atomic_add_fetch(&sendto_count, 1, __ATOMIC_RELAXED);
+        if (count <= MAX_SENDTO_LINES) {
+            static const char hex[] = "0123456789abcdef";
+            char line[MAX_LINE];
+            u32 pos = 0;
+            u32 n = len > 32 ? 32 : (u32)len;
+            u32 i;
+            const u8 *bytes = (const u8 *)buf;
+            append_str(line, sizeof(line), &pos, "sendto fd=");
+            append_i32_dec(line, sizeof(line), &pos, fd);
+            append_str(line, sizeof(line), &pos, " len=");
+            append_u32_dec(line, sizeof(line), &pos, (u32)len);
+            append_str(line, sizeof(line), &pos, " flags=");
+            append_i32_dec(line, sizeof(line), &pos, flags);
+            append_str(line, sizeof(line), &pos, " hex=");
+            for (i = 0; i < n; i++) {
+                append_char(line, sizeof(line), &pos, hex[bytes[i] >> 4]);
+                append_char(line, sizeof(line), &pos, hex[bytes[i] & 0xf]);
+            }
+            log_line(line);
+        }
+    }
+    if (!real_sendto)
+        return -1;
+    return real_sendto(fd, buf, len, flags, addr, addrlen);
+}
