@@ -187,6 +187,10 @@ pub fn stop_native_tts() {
 }
 
 fn looks_like_home(text: &str) -> bool {
+    // 电脑开关是小度的活（记忆里 pc start/stop），不能放行给原厂
+    if text.contains("电脑") || text.contains("计算机") {
+        return false;
+    }
     const KEYS: &[&str] = &[
         "灯", "空调", "窗帘", "电视", "风扇", "插座", "开关", "扫地",
         "热水器", "加湿器", "净化器", "门锁", "摄像头", "温度", "亮度",
