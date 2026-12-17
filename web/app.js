@@ -116,6 +116,7 @@ const pageLoaders = {
   history: () => loadHistory(),
   models: () => { loadConfig(); loadProviders(); },
   memory: () => loadMemory(),
+  music: () => loadMusic(),
   speaker: () => { loadEnabled(); loadSpeaker(); loadPrompt(); loadExceptions(); },
 };
 document.querySelectorAll('.nav button').forEach(b => {
@@ -425,3 +426,16 @@ let agentEnabled=true;
 async function loadEnabled(){const r=await j("/api/enabled");agentEnabled=r.enabled!==false;renderEnabled();}
 function renderEnabled(){const b=document.getElementById("enabledBtn");if(b)b.textContent=agentEnabled?"已开启（点击关闭，恢复原厂）":"已关闭（点击开启助手）";}
 async function toggleEnabled(){const r=await post("/api/enabled",{enabled:!agentEnabled});agentEnabled=r.enabled;renderEnabled();toast(agentEnabled?"助手已开启":"已恢复原厂小爱");}
+
+function fmtT(s){s=Math.floor(s||0);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+async function loadMusic(){
+  const m=await j("/api/music/status");
+  document.getElementById("musicTitle").textContent=m.title?("《"+m.title+"》"):"未播放";
+  document.getElementById("musicMeta").textContent=m.title?((m.artist||"")+" · "+(m.source||"")+(m.playing?" · 播放中":" · 已暂停")):"";
+  document.getElementById("musicElapsed").textContent=fmtT(m.elapsed);
+  document.getElementById("musicDuration").textContent=fmtT(m.duration);
+  const pr=document.getElementById("musicProgress");
+  pr.value=m.duration?Math.min(100,m.elapsed/m.duration*100):0;
+}
+async function musicCtl(a){await post("/api/music/control",{action:a});setTimeout(loadMusic,600);}
+setInterval(()=>{if(document.getElementById("page-music").classList.contains("active"))loadMusic();},2000);

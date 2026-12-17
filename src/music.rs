@@ -4,6 +4,16 @@ use serde_json::{json, Value};
 use std::process::Command;
 use std::time::Duration;
 
+use std::sync::Mutex;
+/// 当前播放（本地曲库）：(歌名, 歌手, 时长秒, 开始时间戳)
+pub static CURRENT: Mutex<Option<(String, String, u64, u64)>> = Mutex::new(None);
+
+fn now_s() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs()).unwrap_or(0)
+}
+
 const COVER_MARKERS: &[&str] = &[
     "live", "翻唱", "cover", "remix", "伴奏", "dj版", "钢琴版", "吉他版",
     "纯音乐", "instrumental", "karaoke", "卡拉ok", "sped up", "slowed",
@@ -114,6 +124,9 @@ pub fn play_music(query: &str) -> String {
         let artist = song["artist"].as_str().unwrap_or("");
         if let Some(url) = song["id"].as_str().and_then(stream_url) {
             if play_url(&url) {
+                let dur = song["duration"].as_u64().unwrap_or(0);
+                *CURRENT.lock().unwrap() =
+                    Some((title.to_string(), artist.to_string(), dur, now_s()));
                 return format!("正在播放{artist}的《{title}》。");
             }
         }
@@ -122,4 +135,45 @@ pub fn play_music(query: &str) -> String {
     // 本地没有：转发原厂自己找
     forward_native(&format!("播放{query}"));
     format!("本地曲库没有《{title_part}》，让小爱找一下。")
+}
+
+/// 音乐状态：本地播放信息 + mediaplayer 实际状态
+pub fn status() -> Value {
+    let out = Command::new("ubus")
+        .args(["call", "mediaplayer", "player_get_play_status"])
+        .output();
+    let mut playing = false;
+    if let Ok(o) = out {
+        let v: Value = serde_json::from_str(&String::from_utf8_lossy(&o.stdout))
+            .unwrap_or(Value::Null);
+        let info: Value = v["info"].as_str()
+            .and_then(|t| serde_json::from_str(t).ok()).unwrap_or(Value::Null);
+        playing = info["status"].as_i64() == Some(1);
+    }
+    let cur = CURRENT.lock().unwrap().clone();
+    match cur {
+        Some((title, artist, dur, started)) => json!({
+            "playing": playing, "title": title, "artist": artist,
+            "duration": dur, "elapsed": now_s().saturating_sub(started).min(dur),
+            "source": "本地曲库",
+        }),
+        None => json!({"playing": playing, "title": "", "artist": "",
+                       "duration": 0, "elapsed": 0, "source": ""}),
+    }
+}
+
+pub fn control(action: &str) {
+    match action {
+        "pause" => { let _ = Command::new("ubus").args(["call","mediaplayer",
+            "player_play_operation", "{\"action\":\"pause\"}"]).output(); }
+        "resume" => { let _ = Command::new("ubus").args(["call","mediaplayer",
+            "player_play_operation", "{\"action\":\"play\"}"]).output(); }
+        "stop" => {
+            let _ = Command::new("ubus").args(["call","mediaplayer",
+                "player_play_operation", "{\"action\":\"stop\"}"]).output();
+            *CURRENT.lock().unwrap() = None;
+        }
+        "next" => forward_native("下一首"),
+        _ => {}
+    }
 }

@@ -306,6 +306,13 @@ impl Console {
                     Err(e) => json_resp(json!({"ok": false, "error": e})),
                 }
             }
+            (Method::Get, "/api/music/status") => {
+                json_resp(crate::music::status())
+            }
+            (Method::Post, "/api/music/control") => {
+                crate::music::control(body["action"].as_str().unwrap_or(""));
+                json_resp(json!({"ok": true}))
+            }
             (Method::Get, "/api/enabled") => {
                 let cfg = self.load_cfg();
                 json_resp(json!({"enabled": cfg["enabled"].as_bool().unwrap_or(true)}))

@@ -42,6 +42,7 @@
       <button data-page="history"><span class="ico">☰</span>对话历史</button>
       <button data-page="models"><span class="ico">◎</span>模型配置</button>
       <button data-page="memory"><span class="ico">✎</span>长期记忆</button>
+      <button data-page="music"><span class="ico">♪</span>音乐</button>
       <button data-page="speaker"><span class="ico">⚙</span>设置</button>
     </nav>
   </aside>
@@ -116,6 +117,24 @@
           <button class="gray" onclick="addMemoryRow()">＋ 加一条</button>
           <button onclick="saveMemory()">保存记忆</button>
           <span id="memMsg" class="mut"></span>
+        </div>
+      </div>
+    </section>
+    <section class="page" id="page-music">
+      <header class="page-head"><h1>音乐</h1></header>
+      <div class="card">
+        <div class="card-title" id="musicTitle">未播放</div>
+        <div class="mut" id="musicMeta"></div>
+        <div class="row" style="align-items:center;gap:10px;margin-top:12px">
+          <span class="mut" id="musicElapsed">0:00</span>
+          <progress id="musicProgress" value="0" max="100" style="flex:1"></progress>
+          <span class="mut" id="musicDuration">0:00</span>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button onclick="musicCtl('resume')">▶ 继续</button>
+          <button class="gray" onclick="musicCtl('pause')">⏸ 暂停</button>
+          <button class="gray" onclick="musicCtl('next')">⏭ 下一首</button>
+          <button class="gray" onclick="musicCtl('stop')">⏹ 停止</button>
         </div>
       </div>
     </section>
