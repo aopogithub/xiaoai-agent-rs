@@ -71,7 +71,7 @@ fn parse_recognize(line: &str) -> Option<(String, String)> {
 /// 不能用 play=1：播报走 mico_aivs_lab 进程的 player_play_url，
 /// 会被钩子 suppress 误伤；agent 进程不在钩子范围内。
 pub fn speak(text: &str) {
-    let payload = serde_json::json!({"text": text, "save": 1, "play": 0}).to_string();
+    let payload = serde_json::json!({"text": text, "save": 1}).to_string();
     let out = match Command::new("ubus")
         .args(["call", "mibrain", "text_to_speech", &payload])
         .output()
