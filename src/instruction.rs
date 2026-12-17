@@ -147,3 +147,12 @@ fn collect_native_done(dialog: &str, offset: &mut u64, partial: &mut String) -> 
     }
     None
 }
+
+/// 停掉原厂流式 TTS（SpeakStream 不走 player_play_url，钩子吞不住）。
+/// 桥接器验证过的方法：mediaplayer stop media=mibrain。
+pub fn stop_native_tts() {
+    let _ = Command::new("ubus")
+        .args(["call", "mediaplayer", "player_play_operation",
+               "{\"action\":\"stop\",\"media\":\"mibrain\"}"])
+        .output();
+}
