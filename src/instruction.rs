@@ -50,7 +50,12 @@ pub fn monitor<F: FnMut(&Heard)>(mut on_text: F) {
             if let Some((dialog, text)) = parse_recognize(line.trim()) {
                 if dialog != last_dialog && !text.is_empty() {
                     last_dialog = dialog.clone();
-                    let native_done = collect_native_done(&dialog, &mut offset, &mut partial);
+                    // 只有疑似家电指令才等 Toast，普通对话零延迟
+                    let native_done = if looks_like_home(&text) {
+                        collect_native_done(&dialog, &mut offset, &mut partial)
+                    } else {
+                        None
+                    };
                     on_text(&Heard { text, native_done });
                 }
             }
@@ -155,4 +160,13 @@ pub fn stop_native_tts() {
         .args(["call", "mediaplayer", "player_play_operation",
                "{\"action\":\"stop\",\"media\":\"mibrain\"}"])
         .output();
+}
+
+fn looks_like_home(text: &str) -> bool {
+    const KEYS: &[&str] = &[
+        "灯", "空调", "窗帘", "电视", "风扇", "插座", "开关", "扫地",
+        "热水器", "加湿器", "净化器", "门锁", "摄像头", "温度", "亮度",
+        "打开", "关闭", "关掉", "开启", "调到", "调高", "调低",
+    ];
+    KEYS.iter().any(|k| text.contains(k))
 }
