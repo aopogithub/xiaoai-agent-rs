@@ -52,10 +52,10 @@ pub fn monitor<F: FnMut(&Heard)>(mut on_text: F) {
                 if dialog != last_dialog && !text.is_empty() {
                     last_dialog = dialog.clone();
                     // 只有疑似家电指令才等 Toast，普通对话零延迟
-                    // 原厂连续对话：放行后 30 秒内的后续回答也放行
+                    // 原厂连续对话：放行后 8 秒内的后续回答也放行
                     // （如删闹钟时原厂追问「删哪个」，回答无关键词）
                     let in_native_session = last_native_pass
-                        .map(|t| t.elapsed() < Duration::from_secs(30))
+                        .map(|t| t.elapsed() < Duration::from_secs(8))
                         .unwrap_or(false);
                     let native_done = if looks_like_home(&text) || in_native_session {
                         // 家电/闹钟/提醒：原厂执行+原厂播报，agent 闭嘴。
