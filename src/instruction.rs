@@ -89,16 +89,21 @@ fn parse_recognize(line: &str) -> Option<(String, String)> {
 /// 会被钩子 suppress 误伤；agent 进程不在钩子范围内。
 pub fn speak(text: &str) {
     let payload = serde_json::json!({"text": text, "save": 1}).to_string();
-    let out = match Command::new("ubus")
-        .args(["call", "mibrain", "text_to_speech", &payload])
-        .output()
-    {
-        Ok(o) => String::from_utf8_lossy(&o.stdout).to_string(),
-        Err(e) => {
-            eprintln!("tts failed: {e}");
-            return;
+    let mut out = String::new();
+    for attempt in 0..3 {
+        match Command::new("ubus")
+            .args(["call", "mibrain", "text_to_speech", &payload])
+            .output()
+        {
+            Ok(o) => {
+                out = String::from_utf8_lossy(&o.stdout).to_string();
+                if out.contains(""path"") { break; }
+                eprintln!("tts attempt {attempt}: {out}");
+            }
+            Err(e) => eprintln!("tts failed: {e}"),
         }
-    };
+        std::thread::sleep(Duration::from_millis(600));
+    }
     let v: Value = serde_json::from_str(&out).unwrap_or(Value::Null);
     let info: Value = v["info"].as_str()
         .and_then(|s| serde_json::from_str(s).ok())
