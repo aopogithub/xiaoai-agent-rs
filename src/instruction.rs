@@ -15,6 +15,7 @@ static NATIVE_STREAMING: AtomicBool = AtomicBool::new(false);
 pub const INSTRUCTION_LOG: &str = "/tmp/mico_aivs_lab/instruction.log";
 
 pub struct Heard {
+    pub dialog: String,
     pub text: String,
     /// 原厂已执行的家电/场景结果（Toast 带 disclaimer 时），如「小事儿」
     pub native_done: Option<String>,
@@ -71,7 +72,7 @@ pub fn monitor<F: FnMut(&Heard)>(mut on_text: F) {
                     } else {
                         None
                     };
-                    on_text(&Heard { text, native_done });
+                    on_text(&Heard { dialog: dialog.clone(), text, native_done });
                 }
             }
         }
@@ -98,11 +99,11 @@ fn parse_recognize(line: &str) -> Option<(String, String)> {
 /// 原厂 TTS 播报：先合成存文件，再由 agent 自己调 mediaplayer 播放。
 /// 不能用 play=1：播报走 mico_aivs_lab 进程的 player_play_url，
 /// 会被钩子 suppress 误伤；agent 进程不在钩子范围内。
-pub fn speak(text: &str) {
+pub fn speak(text: &str, dialog: &str) {
     // 等原厂流式播报结束再合成，避免音频串进 agent 文件（最多 5 秒）。
     // 直接查 instruction.log 尾：监听线程此时被本回复阻塞，标记更新不了。
     let t0 = std::time::Instant::now();
-    while native_streaming() && t0.elapsed() < Duration::from_secs(5) {
+    while !native_dialog_done(dialog) && t0.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(50));
     }
     if t0.elapsed() > Duration::from_millis(100) {
@@ -216,4 +217,19 @@ fn native_streaming() -> bool {
     let last_speak = buf.rfind("\"SpeakStream\"").unwrap_or(0);
     let last_finish = buf.rfind("FinishSpeakStream").unwrap_or(0);
     last_speak > last_finish
+}
+
+/// 原厂 dialog 是否已结束（instruction.log 中该 dialog 出现 Finish）
+fn native_dialog_done(dialog: &str) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    if dialog.is_empty() { return true; }
+    let Ok(mut f) = std::fs::File::open("/tmp/mico_aivs_lab/instruction.log") else {
+        return true;
+    };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let start = len.saturating_sub(131072);
+    if f.seek(SeekFrom::Start(start)).is_err() { return true; }
+    let mut buf = String::new();
+    if f.read_to_string(&mut buf).is_err() { return true; }
+    buf.lines().any(|l| l.contains(dialog) && l.contains("\"name\":\"Finish\""))
 }
