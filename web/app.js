@@ -116,7 +116,7 @@ const pageLoaders = {
   history: () => loadHistory(),
   models: () => { loadConfig(); loadProviders(); },
   memory: () => loadMemory(),
-  music: () => loadMusic(),
+  music: () => { loadMusic(); loadNav(); },
   speaker: () => { loadEnabled(); loadSpeaker(); loadPrompt(); loadExceptions(); },
 };
 document.querySelectorAll('.nav button').forEach(b => {
@@ -472,3 +472,19 @@ async function musicSeek(pct){
   setTimeout(loadMusic,700);
 }
 setInterval(()=>{if(document.getElementById("page-music").classList.contains("active"))loadMusic();},2000);
+
+async function loadNav(){
+  const n=await j("/api/navidrome");
+  document.getElementById("navBase").value=n.base||"";
+  document.getElementById("navUser").value=n.user||"";
+  document.getElementById("navPass").placeholder=n.password_set?"已设置，留空不改":"";
+}
+async function saveNav(){
+  const r=await post("/api/navidrome",{
+    base:document.getElementById("navBase").value.trim(),
+    user:document.getElementById("navUser").value.trim(),
+    password:document.getElementById("navPass").value});
+  document.getElementById("navMsg").textContent=r.ok?"已保存":"保存失败";
+  document.getElementById("navPass").value="";
+  loadNav();
+}

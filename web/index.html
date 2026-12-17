@@ -150,6 +150,19 @@
         </div>
         <div id="musicMsg" class="mut msg"></div>
       </div>
+      <div class="card">
+        <div class="card-title">Navidrome 曲库</div>
+        <label class="lbl">地址（IP:端口）</label>
+        <input id="navBase" placeholder="http://192.168.1.10:4533" style="width:100%">
+        <label class="lbl">用户名</label>
+        <input id="navUser" style="width:100%">
+        <label class="lbl">密码（留空不改）</label>
+        <input id="navPass" type="password" style="width:100%">
+        <div class="row" style="margin-top:12px">
+          <button onclick="saveNav()">保存</button>
+          <span class="mut" id="navMsg"></span>
+        </div>
+      </div>
     </section>
     <section class="page" id="page-speaker">
       <header class="page-head"><h1>设置</h1></header>

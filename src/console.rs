@@ -320,6 +320,29 @@ impl Console {
                 };
                 json_resp(json!({"ok": true, "msg": msg}))
             }
+            (Method::Get, "/api/navidrome") => {
+                let cfg = load_cfg_json(&self.cfg_path);
+                let n = &cfg["navidrome"];
+                json_resp(json!({
+                    "base": n["base"].as_str().unwrap_or(""),
+                    "user": n["user"].as_str().unwrap_or(""),
+                    "password_set": n["password"].as_str()
+                        .map(|p| !p.is_empty()).unwrap_or(false),
+                }))
+            }
+            (Method::Post, "/api/navidrome") => {
+                let mut cfg = load_cfg_json(&self.cfg_path);
+                let old_pass = cfg["navidrome"]["password"]
+                    .as_str().unwrap_or("").to_string();
+                let pass = body["password"].as_str().unwrap_or("");
+                cfg["navidrome"] = json!({
+                    "base": body["base"].as_str().unwrap_or("").trim(),
+                    "user": body["user"].as_str().unwrap_or("").trim(),
+                    "password": if pass.is_empty() { old_pass } else { pass.to_string() },
+                });
+                let ok = save_cfg_json(&self.cfg_path, &cfg);
+                json_resp(json!({"ok": ok}))
+            }
             (Method::Get, "/api/enabled") => {
                 let cfg = self.load_cfg();
                 json_resp(json!({"enabled": cfg["enabled"].as_bool().unwrap_or(true)}))
