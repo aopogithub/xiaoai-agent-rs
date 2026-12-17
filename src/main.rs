@@ -31,8 +31,6 @@ fn main() {
 
     // 守护模式：控制台 + instruction.log 监听
     if args.iter().any(|a| a == "--serve") {
-        // 钩子 suppress flag：吞掉原厂播报，只播小度回复
-        let _ = std::fs::write("/tmp/xiaodu_active", "");
         let history_path = std::env::var("XIAODU_HISTORY")
             .unwrap_or_else(|_| "history.jsonl".into());
         instruction::monitor(|text| {
