@@ -64,13 +64,7 @@ fn main() {
                 eprintln!("agent disabled, native xiaoai");
                 return;
             }
-            let reply = if let Some(fixed) = music::fixed_command(text) {
-                agent.last_model = "fixed".into();
-                agent.last_prompt_tokens = 0;
-                agent.last_completion_tokens = 0;
-                agent.last_tools = vec![];
-                fixed
-            } else match &heard.native_done {
+            let reply = match &heard.native_done {
                 Some(done) => {
                     eprintln!("native pass, agent silent");
                     agent.note_native(text);
