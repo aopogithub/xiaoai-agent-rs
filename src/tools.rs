@@ -49,7 +49,7 @@ pub fn tool_defs() -> Value {
 pub fn run_tool(name: &str, args: &Value) -> String {
     match name {
         "exec" => run_exec(args["command"].as_str().unwrap_or("")),
-        "play_music" => crate::music::play_music(args["query"].as_str().unwrap_or("")),
+        "play_music" => crate::music::play_music_defer(args["query"].as_str().unwrap_or(""), true),
         "set_loop" => { *crate::music::LOOP.lock().unwrap() =
             args["enabled"].as_bool().unwrap_or(false);
             if args["enabled"].as_bool().unwrap_or(false) {

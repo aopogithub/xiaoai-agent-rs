@@ -83,6 +83,7 @@ fn main() {
             if !reply.is_empty() {
                 if !reply.is_empty() {
                 instruction::speak(&reply);
+                music::flush_pending();
             }
             }
         });

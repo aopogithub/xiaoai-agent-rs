@@ -8,6 +8,24 @@ use std::sync::Mutex;
 /// 当前播放（本地曲库）：(歌名, 歌手, 时长秒, 开始时间戳)
 pub static CURRENT: Mutex<Option<(String, String, u64, u64, String)>> = Mutex::new(None);
 pub static LOOP: Mutex<bool> = Mutex::new(false);
+/// 待播放 URL：回复 TTS 念完后再放，避免被 TTS 顶掉
+pub static PENDING: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn flush_pending() {
+    if let Some(url) = PENDING.lock().unwrap().take() {
+        std::thread::spawn(move || {
+            // 等回复 TTS 播完（status 1->0/3）再放歌，最多等 30 秒
+            let mut seen = false;
+            for _ in 0..60 {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                let st = status();
+                if st["playing"].as_bool().unwrap_or(false) { seen = true; }
+                else if seen { break; }
+            }
+            play_url(&url);
+        });
+    }
+}
 
 fn now_s() -> u64 {
     std::time::SystemTime::now()
@@ -94,7 +112,9 @@ fn forward_native(text: &str) {
         .output();
 }
 
-pub fn play_music(query: &str) -> String {
+pub fn play_music(query: &str) -> String { play_music_defer(query, false) }
+
+pub fn play_music_defer(query: &str, defer: bool) -> String {
     let query = query.trim().trim_matches(|c| c == '《' || c == '》');
     if query.is_empty() {
         forward_native("随机播放音乐");
@@ -124,7 +144,13 @@ pub fn play_music(query: &str) -> String {
         let title = song["title"].as_str().unwrap_or("");
         let artist = song["artist"].as_str().unwrap_or("");
         if let Some(url) = song["id"].as_str().and_then(stream_url) {
-            if play_url(&url) {
+            let ok = if defer {
+                *PENDING.lock().unwrap() = Some(url.clone());
+                true
+            } else {
+                play_url(&url)
+            };
+            if ok {
                 let dur = song["duration"].as_u64().unwrap_or(0);
                 *CURRENT.lock().unwrap() =
                     Some((title.to_string(), artist.to_string(), dur, now_s(),
