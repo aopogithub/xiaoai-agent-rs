@@ -179,7 +179,12 @@ fn looks_like_home(text: &str) -> bool {
             text.contains(&format!("{v}{d}")) || text.contains(&format!("把{d}"))
         }) || ACTIONS.iter().any(|a| text.contains(a)))
     }) || (text.contains("空调") && text.contains("度"));
-    if exact {
+    // 天气/温度/闹钟提醒类同样快通道：分类延迟会让放行标记赶不上原厂播报
+    const FAST: &[&str] = &[
+        "天气", "气温", "温度", "下雨", "下雪", "空气质量", "湿度",
+        "闹钟", "提醒我", "叫醒", "叫我起床",
+    ];
+    if exact || FAST.iter().any(|k| text.contains(k)) {
         return true;
     }
     // LLM 分类（主模型、无上下文）；失败回退关键词
