@@ -187,10 +187,6 @@ fn looks_like_home(text: &str) -> bool {
     if exact || FAST.iter().any(|k| text.contains(k)) {
         return true;
     }
-    // LLM 分类（主模型、无上下文）；失败回退关键词
-    if let Some(native) = crate::llm::classify_native(&cfg, text) {
-        return native;
-    }
     let keys = cfg.native_keywords.clone().unwrap_or_else(|| {
         ["灯", "空调", "窗帘", "电视", "风扇", "插座", "开关", "扫地",
          "热水器", "加湿器", "净化器", "门锁", "摄像头", "温度", "亮度",
