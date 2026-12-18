@@ -116,7 +116,7 @@ const pageLoaders = {
   models: () => { loadConfig(); loadProviders(); },
   memory: () => loadMemory(),
   music: () => { loadMusic(); loadNav(); },
-  speaker: () => { loadEnabled(); loadSpeaker(); loadPrompt();  },
+  speaker: () => { loadEnabled(); loadExceptions(); loadSpeaker(); loadPrompt();  },
 };
 document.querySelectorAll('.nav button').forEach(b => {
   b.onclick = () => {
@@ -497,3 +497,13 @@ async function pollEnabled(){
   document.getElementById("brandDot").className="dot "+(on?"on":"off");
 }
 pollEnabled(); setInterval(pollEnabled,5000);
+
+async function loadExceptions(){
+  const r=await j("/api/exceptions");
+  if(r&&r.exceptions)document.getElementById("excText").value=r.exceptions.join("\n");
+}
+async function saveExceptions(){
+  const exceptions=document.getElementById("excText").value.split("\n").map(s=>s.trim()).filter(Boolean);
+  const r=await post("/api/exceptions",{exceptions});
+  document.getElementById("excMsg").textContent=r&&r.ok?"已保存，下一句生效":"保存失败";
+}

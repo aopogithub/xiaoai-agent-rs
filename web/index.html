@@ -181,6 +181,15 @@
         </div>
       </div>
       <div class="card">
+        <div class="card-title">优先走 LLM</div>
+        <div class="mut" style="margin-bottom:8px">含这些词的指令拦截原厂、交给 LLM，一行一个，保存后下一句生效。</div>
+        <textarea id="excText" rows="4" style="width:100%;box-sizing:border-box"></textarea>
+        <div class="row">
+          <button onclick="saveExceptions()">保存</button>
+          <span id="excMsg" class="mut"></span>
+        </div>
+      </div>
+      <div class="card">
         <div class="card-title">控制台账号</div>
         <label class="lbl">原密码</label><input id="oldPw" type="password">
         <label class="lbl">新密码</label><input id="newPw" type="password">

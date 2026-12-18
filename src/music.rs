@@ -10,6 +10,8 @@ pub static CURRENT: Mutex<Option<(String, String, u64, u64, String)>> = Mutex::n
 pub static LOOP: Mutex<bool> = Mutex::new(false);
 /// 待播放 URL：回复 TTS 念完后再放，避免被 TTS 顶掉
 pub static PENDING: Mutex<Option<String>> = Mutex::new(None);
+/// 暂停时冻结的进度（秒）
+pub static FROZEN: Mutex<Option<u64>> = Mutex::new(None);
 
 pub fn flush_pending() {
     if let Some(url) = PENDING.lock().unwrap().take() {
@@ -171,6 +173,18 @@ pub fn play_music_defer(query: &str, defer: bool) -> String {
 }
 
 /// 音乐状态：本地播放信息 + mediaplayer 实际状态
+fn elapsed_of(pos: Option<u64>, started: u64, dur: u64, playing: bool) -> u64 {
+    let live = pos.unwrap_or_else(|| now_s().saturating_sub(started)).min(dur);
+    let mut f = FROZEN.lock().unwrap();
+    if playing {
+        *f = None;
+        live
+    } else {
+        // 暂停/停止：首次观察到的进度冻结住，不再走
+        *f.get_or_insert(live)
+    }
+}
+
 pub fn status() -> Value {
     let out = Command::new("ubus")
         .args(["call", "mediaplayer", "player_get_play_status"])
@@ -189,7 +203,7 @@ pub fn status() -> Value {
     match cur {
         Some((title, artist, dur, started, _)) => json!({
             "playing": playing, "title": title, "artist": artist,
-            "duration": dur, "elapsed": pos.unwrap_or_else(|| now_s().saturating_sub(started)).min(dur),
+            "duration": dur, "elapsed": elapsed_of(pos, started, dur, playing),
             "source": "本地曲库", "loop": *LOOP.lock().unwrap(),
         }),
         None => json!({"playing": playing, "title": "", "artist": "",
@@ -207,6 +221,7 @@ pub fn control(action: &str) {
             let _ = Command::new("ubus").args(["call","mediaplayer",
                 "player_play_operation", "{\"action\":\"stop\"}"]).output();
             *CURRENT.lock().unwrap() = None;
+            *FROZEN.lock().unwrap() = None;
         }
         "next" => forward_native("下一首"),
         "prev" => forward_native("上一首"),

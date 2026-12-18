@@ -52,8 +52,8 @@ fn pbkdf2_sha256(password: &[u8], salt: &[u8], rounds: u32) -> Vec<u8> {
 }
 
 fn hash_password(password: &str, salt_hex: &str) -> String {
-    let dk = pbkdf2_sha256(password.as_bytes(), &unhex(salt_hex), 200_000);
-    format!("pbkdf2${salt_hex}${}", hex(&dk))
+    let dk = pbkdf2_sha256(password.as_bytes(), &unhex(salt_hex), 20_000);
+    format!("pbkdf2$20000${salt_hex}${}", hex(&dk))
 }
 
 fn random_hex(n: usize) -> String {
@@ -62,6 +62,21 @@ fn random_hex(n: usize) -> String {
         let _ = f.read_exact(&mut buf);
     }
     hex(&buf)
+}
+
+fn native_path(config_path: &str) -> std::path::PathBuf {
+    std::path::Path::new(config_path).parent()
+        .map(|p| p.join("native.json"))
+        .unwrap_or_else(|| std::path::PathBuf::from("native.json"))
+}
+fn load_native(config_path: &str) -> Value {
+    std::fs::read_to_string(native_path(config_path)).ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| json!({}))
+}
+fn save_native(config_path: &str, v: &Value) {
+    let _ = std::fs::write(native_path(config_path),
+        serde_json::to_string_pretty(v).unwrap());
 }
 
 impl Console {
@@ -88,9 +103,12 @@ impl Console {
         let cfg = self.load_cfg();
         let stored = cfg["console"]["password_hash"].as_str().unwrap_or("");
         let parts: Vec<&str> = stored.split('$').collect();
-        if parts.len() != 3 || parts[0] != "pbkdf2" {
-            return false;
-        }
+        if parts[0] != "pbkdf2" { return false; }
+        let (rounds, salt_hex, want) = if parts.len() == 4 {
+            (parts[1].parse().unwrap_or(200_000), parts[2], parts[3])
+        } else if parts.len() == 3 {
+            (200_000, parts[1], parts[2])
+        } else { return false; };
         hash_password(password, parts[1]) == stored
     }
 
@@ -238,6 +256,13 @@ impl Console {
             }
             let pw = body["password"].as_str().unwrap_or("");
             if self.check_password(pw) {
+                // rehash: 旧 20 万轮哈希升级到 2 万轮，下次登录快
+                let mut cfg2 = self.load_cfg();
+                let h = cfg2["console"]["password_hash"].as_str().unwrap_or("").to_string();
+                if !h.starts_with("pbkdf2$20000$") {
+                    cfg2["console"]["password_hash"] = json!(hash_password(pw, &random_hex(16)));
+                    self.save_cfg(&cfg2);
+                }
                 let token = self.make_token();
                 return (200, "application/json".into(), json!({"ok": true}).to_string(),
                         vec![("Set-Cookie".into(),
@@ -342,6 +367,21 @@ impl Console {
                 });
                 self.save_cfg(&cfg); let ok = true;
                 json_resp(json!({"ok": ok}))
+            }
+            (Method::Get, "/api/exceptions") => {
+                let lists = load_native(&self.config_path);
+                json_resp(json!({"exceptions": lists["exceptions"].as_array()
+                    .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect::<Vec<_>>())
+                    .unwrap_or_else(|| vec!["打开电脑".into(), "关闭电脑".into()])}))
+            }
+            (Method::Post, "/api/exceptions") => {
+                let mut lists = load_native(&self.config_path);
+                if let Some(a) = body["exceptions"].as_array() {
+                    lists["exceptions"] = json!(a.iter()
+                        .filter_map(|v| v.as_str().map(String::from)).collect::<Vec<_>>());
+                    save_native(&self.config_path, &lists);
+                }
+                json_resp(json!({"ok": true}))
             }
             (Method::Get, "/api/enabled") => {
                 let cfg = self.load_cfg();
