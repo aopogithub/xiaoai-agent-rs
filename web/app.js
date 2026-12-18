@@ -488,3 +488,12 @@ function goPage(name){
   if(pageLoaders[name])pageLoaders[name]();
 }
 
+
+async function pollEnabled(){
+  const r=await j("/api/enabled");
+  if(!r)return;
+  const on=r.enabled!==false;
+  document.getElementById("brandState").textContent=on?"助手已开启":"助手已关闭";
+  document.getElementById("brandDot").className="dot "+(on?"on":"off");
+}
+pollEnabled(); setInterval(pollEnabled,5000);
