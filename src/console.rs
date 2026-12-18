@@ -255,6 +255,14 @@ impl Console {
                         json!({"ok": false, "error": "尝试太多次，稍后再试"}).to_string(), vec![]);
             }
             let pw = body["password"].as_str().unwrap_or("");
+            // 首次登录设密码：无哈希时把输入设为密码
+            {
+                let mut cfg0 = self.load_cfg();
+                if cfg0["console"]["password_hash"].as_str().unwrap_or("").is_empty() && !pw.is_empty() {
+                    cfg0["console"]["password_hash"] = json!(hash_password(pw, &random_hex(16)));
+                    self.save_cfg(&cfg0);
+                }
+            }
             if self.check_password(pw) {
                 // rehash: 旧 20 万轮哈希升级到 2 万轮，下次登录快
                 let mut cfg2 = self.load_cfg();
