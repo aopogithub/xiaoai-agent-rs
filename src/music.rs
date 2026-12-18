@@ -176,18 +176,20 @@ pub fn status() -> Value {
         .args(["call", "mediaplayer", "player_get_play_status"])
         .output();
     let mut playing = false;
+    let mut pos: Option<u64> = None;
     if let Ok(o) = out {
         let v: Value = serde_json::from_str(&String::from_utf8_lossy(&o.stdout))
             .unwrap_or(Value::Null);
         let info: Value = v["info"].as_str()
             .and_then(|t| serde_json::from_str(t).ok()).unwrap_or(Value::Null);
         playing = info["status"].as_i64() == Some(1);
+        pos = info["play_song_detail"]["position"].as_u64().map(|ms| ms / 1000);
     }
     let cur = CURRENT.lock().unwrap().clone();
     match cur {
         Some((title, artist, dur, started, _)) => json!({
             "playing": playing, "title": title, "artist": artist,
-            "duration": dur, "elapsed": now_s().saturating_sub(started).min(dur),
+            "duration": dur, "elapsed": pos.unwrap_or_else(|| now_s().saturating_sub(started)).min(dur),
             "source": "本地曲库", "loop": *LOOP.lock().unwrap(),
         }),
         None => json!({"playing": playing, "title": "", "artist": "",
