@@ -116,7 +116,7 @@ const pageLoaders = {
   models: () => { loadConfig(); loadProviders(); },
   memory: () => loadMemory(),
   music: () => { loadMusic(); loadNav(); },
-  speaker: () => { loadEnabled(); loadSpeaker(); loadPrompt(); loadExceptions(); loadKw(); },
+  speaker: () => { loadEnabled(); loadSpeaker(); loadPrompt();  },
 };
 document.querySelectorAll('.nav button').forEach(b => {
   b.onclick = () => {
@@ -333,15 +333,6 @@ async function resetPrompt() {
   if (r && r.ok) { await loadPrompt(); document.getElementById('promptMsg').textContent = '已恢复默认'; }
 }
 
-async function loadExceptions() {
-  const r = await j("/api/exceptions");
-  if (r && r.exceptions) document.getElementById('excText').value = r.exceptions.join('\n');
-}
-async function saveExceptions() {
-  const exceptions = document.getElementById('excText').value.split('\n').map(s=>s.trim()).filter(Boolean);
-  const r = await post("/api/exceptions", {exceptions});
-  document.getElementById('excMsg').textContent = r && r.ok ? '已保存，下一句生效' : '保存失败';
-}
 
 /* ---------- 图表 ---------- */
 const sysHist = [];
@@ -497,12 +488,3 @@ function goPage(name){
   if(pageLoaders[name])pageLoaders[name]();
 }
 
-async function loadKw(){
-  const r=await j("/api/native-keywords");
-  if(r&&r.keywords)document.getElementById("kwText").value=r.keywords.join("\n");
-}
-async function saveKw(){
-  const keywords=document.getElementById("kwText").value.split("\n").map(s=>s.trim()).filter(Boolean);
-  const r=await post("/api/native-keywords",{keywords});
-  document.getElementById("kwMsg").textContent=r.ok?"已保存，下一句生效":"保存失败";
-}
