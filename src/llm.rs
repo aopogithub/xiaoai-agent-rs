@@ -51,3 +51,31 @@ pub fn call_llm(cfg: &Config, messages: &[Value]) -> Result<LlmReply, String> {
     }
     Err(format!("all models failed: {last_err}"))
 }
+
+/// 意图分类：主模型、无上下文，只回 native/agent。失败返回 None。
+pub fn classify_native(cfg: &Config, text: &str) -> Option<bool> {
+    let (provider, model) = cfg.current_models().into_iter().next()?;
+    let p = &cfg.providers[&provider];
+    let body = json!({
+        "model": model,
+        "messages": [
+            {"role": "system", "content": "判断用户指令由谁处理。原厂处理：智能家居控制、闹钟提醒、天气查询、原厂音乐播放控制。助手处理：闲聊问答、点歌播放、查信息、其他一切。只回复一个词：native 或 agent。"},
+            {"role": "user", "content": text}
+        ],
+        "max_tokens": 5,
+        "temperature": 0,
+    });
+    let url = format!("{}/chat/completions", p.base_url.trim_end_matches('/'));
+    let resp = ureq::post(&url)
+        .set("Content-Type", "application/json")
+        .set("Authorization", &format!("Bearer {}", p.api_key))
+        .timeout(Duration::from_secs(3))
+        .send_json(body)
+        .ok()?;
+    let data = resp.into_json::<Value>().ok()?;
+    let out = data["choices"][0]["message"]["content"].as_str()?
+        .trim().to_lowercase();
+    if out.starts_with("native") { Some(true) }
+    else if out.starts_with("agent") { Some(false) }
+    else { None }
+}

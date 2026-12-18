@@ -156,12 +156,37 @@ fn looks_like_home(text: &str) -> bool {
     let cfg = crate::config::Config::load(
         &std::env::var("XIAODU_CONFIG").unwrap_or_else(|_| "config.json".into()),
     );
-    let exceptions = cfg.native_exceptions
+    let exceptions = cfg.native_exceptions.clone()
         .unwrap_or_else(|| vec!["电脑".into(), "计算机".into()]);
     if exceptions.iter().any(|e| !e.is_empty() && text.contains(e.as_str())) {
         return false;
     }
-    let keys = cfg.native_keywords.unwrap_or_else(|| {
+    // 精确模式快通道：动词+设备 / 设备+动作，命中直接放行
+    const DEVICES: &[&str] = &[
+        "灯", "空调", "电视", "风扇", "窗帘", "热水器", "加湿器",
+        "净化器", "插座", "扫地机器人", "扫地机", "门锁", "摄像头",
+        "投影仪", "音箱", "冰箱", "洗衣机", "电饭煲", "微波炉",
+    ];
+    const VERBS: &[&str] = &["打开", "开启", "关掉", "关闭", "开", "关"];
+    const ACTIONS: &[&str] = &[
+        "制冷", "制热", "除湿", "送风", "风速调高", "风速调低",
+        "风速大一点", "风速小一点", "温度调高", "温度调低",
+        "亮一点", "暗一点", "调亮", "调暗", "拉上", "拉开",
+        "音量调高", "音量调低", "声音大一点", "声音小一点",
+    ];
+    let exact = DEVICES.iter().any(|d| {
+        text.contains(d) && (VERBS.iter().any(|v| {
+            text.contains(&format!("{v}{d}")) || text.contains(&format!("把{d}"))
+        }) || ACTIONS.iter().any(|a| text.contains(a)))
+    }) || (text.contains("空调") && text.contains("度"));
+    if exact {
+        return true;
+    }
+    // LLM 分类（主模型、无上下文）；失败回退关键词
+    if let Some(native) = crate::llm::classify_native(&cfg, text) {
+        return native;
+    }
+    let keys = cfg.native_keywords.clone().unwrap_or_else(|| {
         ["灯", "空调", "窗帘", "电视", "风扇", "插座", "开关", "扫地",
          "热水器", "加湿器", "净化器", "门锁", "摄像头", "温度", "亮度",
          "打开", "关闭", "关掉", "开启", "调到", "调高", "调低",
