@@ -22,7 +22,12 @@ pub fn flush_pending() {
                 if st["playing"].as_bool().unwrap_or(false) { seen = true; }
                 else if seen { break; }
             }
-            play_url(&url);
+            eprintln!("flush_pending: play {}", play_url(&url));
+            // 核查真的播起来，没播重推一次
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            if !status()["playing"].as_bool().unwrap_or(false) {
+                eprintln!("flush_pending: retry {}", play_url(&url));
+            }
         });
     }
 }
