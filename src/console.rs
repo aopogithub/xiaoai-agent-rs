@@ -109,7 +109,7 @@ impl Console {
         } else if parts.len() == 3 {
             (200_000, parts[1], parts[2])
         } else { return false; };
-        hash_password(password, parts[1]) == stored
+        hex(&pbkdf2_sha256(password.as_bytes(), &unhex(salt_hex), rounds)) == want
     }
 
     fn secret(&self) -> String {
