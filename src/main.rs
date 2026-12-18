@@ -70,7 +70,7 @@ fn main() {
                 agent.last_completion_tokens = 0;
                 agent.last_tools = vec![];
                 fixed
-            } else match &heard.native_done {
+            } else { match &heard.native_done {
                 Some(done) => {
                     eprintln!("native pass, agent silent");
                     agent.note_native(text);
@@ -83,7 +83,7 @@ fn main() {
                         String::new()
                     } else { r }
                 }
-            };
+            } };
             eprintln!("reply: {reply}");
             record_history(&history_path, text, &reply, t0.elapsed().as_secs_f64(), agent.last_prompt_tokens, agent.last_completion_tokens, &agent.last_model, &agent.last_tools);
             if !reply.is_empty() {
