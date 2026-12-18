@@ -21,7 +21,10 @@ dl /data/xiaoai-agent/xiaoai-agent.new xiaoai-agent
 chmod 755 /data/xiaoai-agent/xiaoai-agent.new
 mv /data/xiaoai-agent/xiaoai-agent.new /data/xiaoai-agent/xiaoai-agent
 [ -f /data/xiaoai-agent/config.json ] || \
-  echo '{"providers":{},"models":[],"native_exceptions":["电脑","计算机"]}' > /data/xiaoai-agent/config.json
+  echo '{"providers":{},"models":[],"enabled":true,"console":{"password_hash":"pbkdf2$20000$cc5425975f33ed4927ca366b80529e0c$9f06cd2d74196831c0892b14ef9dd6363f97e4d979e175e4479b5a1946d6b88d"}}' > /data/xiaoai-agent/config.json
+[ -f /data/xiaoai-agent/native.json ] || dl /data/xiaoai-agent/native.json native.json
+mkdir -p /data/tools
+dl /data/tools/wol wol 2>/dev/null && chmod 755 /data/tools/wol || true
 chmod 600 /data/xiaoai-agent/config.json
 touch /data/xiaoai-agent/memory.md /data/xiaoai-agent/history.jsonl
 
@@ -39,4 +42,4 @@ cd /data/xiaoai-agent
 sleep 2
 ps | grep -E 'xiaoai-agent|mico_aivs' | grep -v grep
 IP=$(ip addr show wlan0 2>/dev/null | grep -o 'inet [0-9.]*' | cut -d' ' -f2)
-echo "完成。控制台：http://$IP:18802 （首次设置密码，再配模型）"
+echo "完成。控制台：http://$IP:18802 （默认密码 admin，登录后请改，再配模型）"

@@ -18,7 +18,7 @@
 
     curl -L https://gitee.com/fanao/xiaoai-agent-rs/releases/download/v0.1.0/install-speaker.sh | sh
 
-装完打开 http://音箱IP:18802 设置控制台密码、配置模型。
+装完打开 http://音箱IP:18802，默认密码 admin，登录后改密码并配置模型。
 已有配置/记忆/历史不会被覆盖，重复执行即升级。
 
 ## 构建

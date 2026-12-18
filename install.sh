@@ -27,9 +27,12 @@ send /data/xiaoai-agent/xiaoai-agent.new 755 < "$BIN"
 spk "mv /data/xiaoai-agent/xiaoai-agent.new /data/xiaoai-agent/xiaoai-agent"
 # 配置不存在才写模板，不覆盖已有配置/记忆/历史
 spk '[ -f /data/xiaoai-agent/config.json ] || cat > /data/xiaoai-agent/config.json' <<'JSON'
-{"providers":{},"models":[],"native_exceptions":["电脑","计算机"]}
+{"providers":{},"models":[],"enabled":true,"console":{"password_hash":"pbkdf2$20000$cc5425975f33ed4927ca366b80529e0c$9f06cd2d74196831c0892b14ef9dd6363f97e4d979e175e4479b5a1946d6b88d"}}
 JSON
 spk "chmod 600 /data/xiaoai-agent/config.json; touch /data/xiaoai-agent/memory.md /data/xiaoai-agent/history.jsonl"
+spk '[ -f /data/xiaoai-agent/native.json ] || cat > /data/xiaoai-agent/native.json' < native.example.json
+spk "mkdir -p /data/tools"
+[ -f speaker/tools/wol ] && send /data/tools/wol 755 < speaker/tools/wol || true
 
 echo "== 开机自启 =="
 spk "[ -f /data/init.sh.orig ] || cp /data/init.sh /data/init.sh.orig 2>/dev/null; true"
@@ -37,6 +40,6 @@ send /data/init.sh 755 < speaker/deploy/init.sh
 
 echo "== 启动 =="
 spk "mount --bind /data/xiaoai-hook/mico_aivs_lab.hook /etc/init.d/mico_aivs_lab; /etc/init.d/mico_aivs_lab restart; sleep 2; cd /data/xiaoai-agent && (./xiaoai-agent --serve >agent.log 2>&1 </dev/null &); sleep 2; ps | grep -E 'xiaoai-agent|mico_aivs' | grep -v grep"
-echo "控制台：http://$SPEAKER_IP:18802 （首次打开设置密码，再配模型）"
+echo "控制台：http://$SPEAKER_IP:18802 （默认密码 admin，登录后请改，再配模型）"
 curl -s -m 5 "http://$SPEAKER_IP:18802/api/auth/status" || true
 echo
