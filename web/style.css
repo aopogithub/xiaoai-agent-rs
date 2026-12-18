@@ -353,3 +353,5 @@ td.time{white-space:nowrap;color:var(--mut)}
   display:flex;align-items:center;justify-content:center;padding:0}
 #gearBtn:hover{border-color:var(--accent);filter:none}
 @media (max-width:760px){#gearBtn{top:12px;right:58px;width:38px;height:38px}}
+#gearBtn,#themeBtn{color:var(--text)}
+#gearBtn svg,#themeBtn svg{display:block}
