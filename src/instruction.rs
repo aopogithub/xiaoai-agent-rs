@@ -150,53 +150,63 @@ pub fn speak(text: &str) {
     });
 }
 
+/// 放行词表：native.json 实时加载（与 config.json 同目录），
+/// 字段 exceptions/fast/devices/actions/keywords，缺省用内置表。
+fn native_lists() -> serde_json::Value {
+    let cfg_path = std::env::var("XIAODU_CONFIG").unwrap_or_else(|_| "config.json".into());
+    let dir = std::path::Path::new(&cfg_path).parent()
+        .map(|p| p.to_path_buf()).unwrap_or_default();
+    std::fs::read_to_string(dir.join("native.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(serde_json::Value::Null)
+}
+
+fn list_of(v: &serde_json::Value, key: &str, def: &[&str]) -> Vec<String> {
+    v[key].as_array()
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+        .unwrap_or_else(|| def.iter().map(|s| s.to_string()).collect())
+}
+
 fn looks_like_home(text: &str) -> bool {
     // 米家控制例外（控制台可配）：命中则拦截原厂、交给 LLM。
     // 未配置时默认电脑/计算机（助手的活）。
-    let cfg = crate::config::Config::load(
-        &std::env::var("XIAODU_CONFIG").unwrap_or_else(|_| "config.json".into()),
-    );
-    let exceptions = cfg.native_exceptions.clone()
-        .unwrap_or_else(|| vec!["电脑".into(), "计算机".into()]);
+    let lists = native_lists();
+    let exceptions = list_of(&lists, "exceptions", &["电脑", "计算机"]);
     if exceptions.iter().any(|e| !e.is_empty() && text.contains(e.as_str())) {
         return false;
     }
     // 精确模式快通道：动词+设备 / 设备+动作，命中直接放行
-    const DEVICES: &[&str] = &[
+    let devices = list_of(&lists, "devices", &[
         "灯", "空调", "电视", "风扇", "窗帘", "热水器", "加湿器",
         "净化器", "插座", "扫地机器人", "扫地机", "门锁", "摄像头",
-        "投影仪", "音箱", "冰箱", "洗衣机", "电饭煲", "微波炉",
-    ];
+        "投影仪", "音箱", "冰箱", "洗衣机", "电饭煲", "微波炉"]);
     const VERBS: &[&str] = &["打开", "开启", "关掉", "关闭", "开", "关"];
-    const ACTIONS: &[&str] = &[
+    let actions = list_of(&lists, "actions", &[
         "制冷", "制热", "除湿", "送风", "风速调高", "风速调低",
         "风速大一点", "风速小一点", "温度调高", "温度调低",
         "亮一点", "暗一点", "调亮", "调暗", "拉上", "拉开",
-        "音量调高", "音量调低", "声音大一点", "声音小一点",
-    ];
-    let exact = DEVICES.iter().any(|d| {
+        "音量调高", "音量调低", "声音大一点", "声音小一点"]);
+    let exact = devices.iter().any(|d| {
         text.contains(d) && (VERBS.iter().any(|v| {
             text.contains(&format!("{v}{d}")) || text.contains(&format!("把{d}"))
-        }) || ACTIONS.iter().any(|a| text.contains(a)))
+        }) || actions.iter().any(|a| text.contains(a.as_str())))
     }) || (text.contains("空调") && text.contains("度"));
     // 天气/温度/闹钟提醒类同样快通道：分类延迟会让放行标记赶不上原厂播报
-    const FAST: &[&str] = &[
+    let fast = list_of(&lists, "fast", &[
         "天气", "气温", "温度", "下雨", "下雪", "空气质量", "湿度",
         "闹钟", "提醒我", "叫醒", "叫我起床",
         "停止", "暂停", "继续播放", "下一首", "上一首", "切歌",
-        "音量", "声音大", "声音小", "大声点", "小声点", "大点声", "小点声",
-    ];
-    if exact || FAST.iter().any(|k| text.contains(k)) {
+        "音量", "声音大", "声音小", "大声点", "小声点", "大点声", "小点声"]);
+    if exact || fast.iter().any(|k| !k.is_empty() && text.contains(k.as_str())) {
         return true;
     }
-    let keys = cfg.native_keywords.clone().unwrap_or_else(|| {
-        ["灯", "空调", "窗帘", "电视", "风扇", "插座", "开关", "扫地",
-         "热水器", "加湿器", "净化器", "门锁", "摄像头", "温度", "亮度",
-         "打开", "关闭", "关掉", "开启", "调到", "调高", "调低",
-         "闹钟", "提醒", "叫醒", "叫我", "定时",
-         "天气", "气温", "下雨", "下雪", "空气质量"]
-            .iter().map(|s| s.to_string()).collect()
-    });
+    let keys = list_of(&lists, "keywords", &[
+        "灯", "空调", "窗帘", "电视", "风扇", "插座", "开关", "扫地",
+        "热水器", "加湿器", "净化器", "门锁", "摄像头", "温度", "亮度",
+        "打开", "关闭", "关掉", "开启", "调到", "调高", "调低",
+        "闹钟", "提醒", "叫醒", "叫我", "定时",
+        "天气", "气温", "下雨", "下雪", "空气质量"]);
     keys.iter().any(|k| !k.is_empty() && text.contains(k.as_str()))
 }
 
