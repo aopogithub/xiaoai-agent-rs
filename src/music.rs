@@ -233,3 +233,25 @@ pub fn seek(offset: u64) {
         }
     }
 }
+
+/// 播放控制固定指令：精确匹配直接执行，不走 LLM。返回固定回复。
+pub fn fixed_command(text: &str) -> Option<String> {
+    let t: String = text.chars()
+        .filter(|c| !matches!(c, '。' | '，' | '！' | '？' | ' ' | '、'))
+        .collect();
+    let (action, reply) = match t.as_str() {
+        "停止" | "停止播放" | "别放了" | "不放了" | "停" =>
+            ("stop", "好的，已停止播放。"),
+        "暂停" | "暂停播放" | "先暂停" =>
+            ("pause", "好的，已暂停。"),
+        "继续" | "继续播放" | "接着放" | "恢复播放" =>
+            ("resume", "好的，继续播放。"),
+        "下一首" | "下一曲" | "切歌" | "换一首" =>
+            ("next", "好的，下一首。"),
+        "上一首" | "上一曲" =>
+            ("prev", "好的，上一首。"),
+        _ => return None,
+    };
+    control(action);
+    Some(reply.to_string())
+}
