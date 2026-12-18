@@ -183,6 +183,7 @@ fn looks_like_home(text: &str) -> bool {
     const FAST: &[&str] = &[
         "天气", "气温", "温度", "下雨", "下雪", "空气质量", "湿度",
         "闹钟", "提醒我", "叫醒", "叫我起床",
+        "停止", "暂停", "继续播放", "下一首", "上一首", "切歌",
     ];
     if exact || FAST.iter().any(|k| text.contains(k)) {
         return true;
