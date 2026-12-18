@@ -161,14 +161,15 @@ fn looks_like_home(text: &str) -> bool {
     if exceptions.iter().any(|e| !e.is_empty() && text.contains(e.as_str())) {
         return false;
     }
-    const KEYS: &[&str] = &[
-        "灯", "空调", "窗帘", "电视", "风扇", "插座", "开关", "扫地",
-        "热水器", "加湿器", "净化器", "门锁", "摄像头", "温度", "亮度",
-        "打开", "关闭", "关掉", "开启", "调到", "调高", "调低",
-        "闹钟", "提醒", "叫醒", "叫我", "定时",
-        "天气", "气温", "下雨", "下雪", "空气质量",
-    ];
-    KEYS.iter().any(|k| text.contains(k))
+    let keys = cfg.native_keywords.unwrap_or_else(|| {
+        ["灯", "空调", "窗帘", "电视", "风扇", "插座", "开关", "扫地",
+         "热水器", "加湿器", "净化器", "门锁", "摄像头", "温度", "亮度",
+         "打开", "关闭", "关掉", "开启", "调到", "调高", "调低",
+         "闹钟", "提醒", "叫醒", "叫我", "定时",
+         "天气", "气温", "下雨", "下雪", "空气质量"]
+            .iter().map(|s| s.to_string()).collect()
+    });
+    keys.iter().any(|k| !k.is_empty() && text.contains(k.as_str()))
 }
 
 

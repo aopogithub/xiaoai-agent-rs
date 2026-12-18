@@ -343,6 +343,27 @@ impl Console {
                 self.save_cfg(&cfg); let ok = true;
                 json_resp(json!({"ok": ok}))
             }
+            (Method::Get, "/api/native-keywords") => {
+                let cfg = self.load_cfg();
+                let list: Vec<String> = cfg["native_keywords"].as_array()
+                    .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                    .unwrap_or_else(|| ["灯","空调","窗帘","电视","风扇","插座","开关","扫地",
+                        "热水器","加湿器","净化器","门锁","摄像头","温度","亮度",
+                        "打开","关闭","关掉","开启","调到","调高","调低",
+                        "闹钟","提醒","叫醒","叫我","定时",
+                        "天气","气温","下雨","下雪","空气质量"]
+                        .iter().map(|s| s.to_string()).collect());
+                json_resp(json!({"keywords": list}))
+            }
+            (Method::Post, "/api/native-keywords") => {
+                let list: Vec<String> = body["keywords"].as_array()
+                    .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                    .unwrap_or_default();
+                let mut cfg = self.load_cfg();
+                cfg["native_keywords"] = json!(list);
+                self.save_cfg(&cfg);
+                json_resp(json!({"ok": true}))
+            }
             (Method::Get, "/api/enabled") => {
                 let cfg = self.load_cfg();
                 json_resp(json!({"enabled": cfg["enabled"].as_bool().unwrap_or(true)}))

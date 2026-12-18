@@ -116,7 +116,7 @@ const pageLoaders = {
   models: () => { loadConfig(); loadProviders(); },
   memory: () => loadMemory(),
   music: () => { loadMusic(); loadNav(); },
-  speaker: () => { loadEnabled(); loadSpeaker(); loadPrompt(); loadExceptions(); },
+  speaker: () => { loadEnabled(); loadSpeaker(); loadPrompt(); loadExceptions(); loadKw(); },
 };
 document.querySelectorAll('.nav button').forEach(b => {
   b.onclick = () => {
@@ -495,4 +495,14 @@ function goPage(name){
   document.querySelectorAll(".page").forEach(pg=>pg.classList.remove("active"));
   document.getElementById("page-"+name).classList.add("active");
   if(pageLoaders[name])pageLoaders[name]();
+}
+
+async function loadKw(){
+  const r=await j("/api/native-keywords");
+  if(r&&r.keywords)document.getElementById("kwText").value=r.keywords.join("\n");
+}
+async function saveKw(){
+  const keywords=document.getElementById("kwText").value.split("\n").map(s=>s.trim()).filter(Boolean);
+  const r=await post("/api/native-keywords",{keywords});
+  document.getElementById("kwMsg").textContent=r.ok?"已保存，下一句生效":"保存失败";
 }
