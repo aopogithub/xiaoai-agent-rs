@@ -16,8 +16,8 @@ pub fn flush_pending() {
         std::thread::spawn(move || {
             // 等回复 TTS 播完（status 1->0/3）再放歌，最多等 30 秒
             let mut seen = false;
-            for _ in 0..60 {
-                std::thread::sleep(std::time::Duration::from_millis(500));
+            for _ in 0..300 {
+                std::thread::sleep(std::time::Duration::from_millis(100));
                 let st = status();
                 if st["playing"].as_bool().unwrap_or(false) { seen = true; }
                 else if seen { break; }
