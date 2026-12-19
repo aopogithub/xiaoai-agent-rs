@@ -64,7 +64,7 @@ impl Agent {
             .filter(|p| !p.trim().is_empty())
             .unwrap_or_else(|| SYSTEM_PROMPT.to_string());
         system.push_str("
-闹钟、提醒、家电控制由原厂执行，你只确认，不要用 exec 自己实现。");
+闹钟、提醒、家电控制由原厂执行，你只确认，不要用 exec 自己实现。历史里的[原厂已处理]是系统标记，不是你说的话，回复里绝不要输出这个标记。");
         if !self.memory.is_empty() {
             system.push_str("\n你记住的关于主人的事：\n");
             system.push_str(&self.memory);
