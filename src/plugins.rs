@@ -276,6 +276,8 @@ pub fn install(dir_name: &str) -> Result<(), String> {
             if it["type"].as_str() != Some("file") { continue; }
             let name = it["name"].as_str().unwrap_or("");
             if name.is_empty() || name.contains('/') { continue; }
+            // 不下载源码文件
+            if [".c",".h",".rs",".go",".cpp",".java"].iter().any(|e| name.ends_with(e)) { continue; }
             let url = it["download_url"].as_str()
                 .map(|s| s.to_string())
                 .unwrap_or_else(|| format!("{GITEE_RAW}/{dir_name}/{name}"));
