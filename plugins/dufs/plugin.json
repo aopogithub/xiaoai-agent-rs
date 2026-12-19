@@ -3,11 +3,15 @@
   "description": "dufs 文件管理器，启用后控制台出现文件页面",
   "enabled": false,
   "service": {
-    "command": "./dufs ${PLUGIN_ROOT_DIR:-/data} -b 127.0.0.1 -p 9877 -A --allow-search --allow-archive",
+    "command": "./dufs ${PLUGIN_ROOT_DIR:-/data} -b 127.0.0.1 -p 9877 -A --allow-search --allow-archive --path-prefix /plugin-page/dufs",
     "port": 9877,
-    "page_title": "文件"
+    "page_title": "文件",
+    "path_prefix": true
   },
   "config": [
-    {"key": "root_dir", "label": "根目录（默认 /data）"}
+    {
+      "key": "root_dir",
+      "label": "根目录（默认 /data）"
+    }
   ]
 }

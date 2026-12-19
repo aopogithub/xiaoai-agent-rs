@@ -330,7 +330,7 @@ pub fn install(dir_name: &str) -> Result<(), String> {
 }
 
 /// 服务型插件：manifest.service {command, port, page_title}
-pub fn service_info(dir_name: &str) -> Option<(String, u16, String)> {
+pub fn service_info(dir_name: &str) -> Option<(String, u16, String, bool)> {
     if dir_name.contains('/') || dir_name.contains("..") { return None; }
     let ms = std::fs::read_to_string(
         plugins_dir().join(dir_name).join("plugin.json")).ok()?;
@@ -338,7 +338,8 @@ pub fn service_info(dir_name: &str) -> Option<(String, u16, String)> {
     let svc = &m["service"];
     Some((svc["command"].as_str()?.to_string(),
           svc["port"].as_u64()? as u16,
-          svc["page_title"].as_str().unwrap_or("插件").to_string()))
+          svc["page_title"].as_str().unwrap_or("插件").to_string(),
+          svc["path_prefix"].as_bool().unwrap_or(false)))
 }
 
 fn pid_path(dir_name: &str) -> PathBuf {
@@ -346,7 +347,7 @@ fn pid_path(dir_name: &str) -> PathBuf {
 }
 
 pub fn start_service(dir_name: &str) {
-    let Some((cmd, _port, _)) = service_info(dir_name) else { return };
+    let Some((cmd, _port, _, _)) = service_info(dir_name) else { return };
     stop_service(dir_name);
     let dir = plugins_dir().join(dir_name);
     let log = || std::fs::OpenOptions::new().create(true).append(true)
@@ -409,7 +410,7 @@ pub fn page_plugins() -> Value {
         for p in arr {
             let dir = p["dir"].as_str().unwrap_or("");
             if p["enabled"].as_bool() != Some(true) { continue; }
-            if let Some((_c, port, title)) = service_info(dir) { if port == 0 { continue; }
+            if let Some((_c, port, title, _pp)) = service_info(dir) { if port == 0 { continue; }
                 out.push(json!({"dir": dir, "title": title, "port": port}));
             }
         }

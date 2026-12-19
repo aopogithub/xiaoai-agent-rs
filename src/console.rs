@@ -238,9 +238,10 @@ impl Console {
             Some((d, s)) => (d, format!("/{s}")),
             None => (rest, "/".to_string()),
         };
-        let Some((_cmd, port, _title)) = crate::plugins::service_info(dir) else {
+        let Some((_cmd, port, _title, keep_prefix)) = crate::plugins::service_info(dir) else {
             return err(404, "no such plugin page");
         };
+        let sub = if keep_prefix { path.to_string() } else { sub };
         let mut url = format!("http://127.0.0.1:{port}{sub}");
         if !query.is_empty() { url.push('?'); url.push_str(query); }
         let agent = ureq::AgentBuilder::new().redirects(0)
@@ -289,7 +290,7 @@ impl Console {
             let ln = name.to_ascii_lowercase();
             if ["set-cookie", "location", "cache-control"].contains(&ln.as_str()) {
                 if let Some(v) = resp.header(&name) {
-                    let v = if ln == "location" && v.starts_with('/') {
+                    let v = if ln == "location" && v.starts_with('/') && !keep_prefix {
                         format!("/plugin-page/{dir}{v}")
                     } else { v.to_string() };
                     headers.push((name, v));
