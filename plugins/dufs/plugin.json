@@ -1,9 +1,9 @@
 {
   "name": "文件管理器",
-  "description": "filebrowser 文件管理器，启用后控制台出现文件页面",
+  "description": "dufs 文件管理器，启用后控制台出现文件页面",
   "enabled": false,
   "service": {
-    "command": "./filebrowser -a 127.0.0.1 -p 9877 -r ${PLUGIN_ROOT_DIR:-/data} -d ./filebrowser.db --noauth",
+    "command": "./dufs ${PLUGIN_ROOT_DIR:-/data} -b 127.0.0.1 -p 9877 -A --allow-search --allow-archive",
     "port": 9877,
     "page_title": "文件"
   },
