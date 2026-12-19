@@ -141,7 +141,7 @@ pub fn run_schedule(p: &Plugin, command: &str) -> String {
 /// 控制台列表（含禁用）
 fn dir_size(dir: &Path) -> u64 {
     let mut total = 0u64;
-    if let Ok(rd) = fs::read_dir(dir) {
+    if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {
             if let Ok(md) = e.metadata() {
                 total += if md.is_dir() { dir_size(&e.path()) } else { md.len() };
