@@ -313,7 +313,7 @@ async function saveMemory() {
 }
 /* ---------- 音箱 ---------- */
 async function loadSpeaker() {}
-function loadAll() { pageLoaders[currentPage](); }
+function loadAll() { pageLoaders[currentPage](); renderPluginPages(); }
 syncThemeBtn();
 (async () => {
   const r = await j('/api/auth/status');
