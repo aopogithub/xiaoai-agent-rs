@@ -524,10 +524,33 @@ async function loadPlugins(){
       ${trig?`<p class="hint">触发词：${esc(trig)}</p>`:""}
       ${tools?`<p class="hint">LLM 工具：${esc(tools)}</p>`:""}
       ${sch?`<p class="hint">定时：${esc(sch)}</p>`:""}
+      ${(p.config&&p.config.length)?`<button class="btn ghost" onclick="openPluginConfig('${esc(p.dir)}')">配置</button>`:""}
     </div>`;
   }).join("")+"</div>";
 }
 async function togglePlugin(dir,en){
   const r=await post("/api/plugins/toggle",{dir:dir,enabled:en});
   toast(r.ok?(en?"插件已启用":"插件已禁用"):"操作失败"); loadPlugins();
+}
+
+let pluginCfgDir="", pluginCfgFields=[];
+async function openPluginConfig(dir){
+  const list=await j("/api/plugins");
+  const p=(list.plugins||[]).find(x=>x.dir===dir); if(!p) return;
+  pluginCfgDir=dir; pluginCfgFields=p.config||[];
+  const cur=await j("/api/plugins/config?dir="+encodeURIComponent(dir));
+  const vals=cur.config||{};
+  document.getElementById("pluginModalTitle").textContent=(p.name||dir)+" 配置";
+  document.getElementById("pluginModalFields").innerHTML=pluginCfgFields.map(f=>
+    `<label class="cfg-label">${esc(f.label||f.key)}
+     <input class="cfg-input" id="cfg-${esc(f.key)}" type="${f.type==="password"?"password":"text"}"
+       value="${esc(vals[f.key]||"")}"></label>`).join("");
+  document.getElementById("pluginModal").style.display="flex";
+}
+function closePluginConfig(){document.getElementById("pluginModal").style.display="none";}
+async function savePluginConfig(){
+  const config={};
+  for(const f of pluginCfgFields) config[f.key]=document.getElementById("cfg-"+f.key).value;
+  const r=await post("/api/plugins/config",{dir:pluginCfgDir,config:config});
+  toast(r.ok?"配置已保存":"保存失败"); if(r.ok) closePluginConfig();
 }

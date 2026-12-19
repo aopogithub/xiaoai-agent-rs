@@ -384,6 +384,14 @@ impl Console {
                 let en = body["enabled"].as_bool().unwrap_or(true);
                 json_resp(json!({"ok": crate::plugins::set_enabled(dir, en)}))
             }
+            (Method::Get, "/api/plugins/config") => {
+                let dir = query.split("dir=").nth(1).unwrap_or("").split("&").next().unwrap_or("");
+                json_resp(json!({"ok": true, "config": crate::plugins::get_config(dir)}))
+            }
+            (Method::Post, "/api/plugins/config") => {
+                let dir = body["dir"].as_str().unwrap_or("");
+                json_resp(json!({"ok": crate::plugins::set_config(dir, &body["config"])}))
+            }
             (Method::Get, "/api/exceptions") => {
                 let lists = load_native(&self.config_path);
                 json_resp(json!({"exceptions": lists["exceptions"].as_array()

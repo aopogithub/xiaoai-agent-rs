@@ -1,1 +1,40 @@
-{"description": "喊打开电脑用 WOL 唤醒，关闭电脑 SSH 关机", "enabled": true, "name": "电脑开关机", "triggers": [{"command": "./pc.sh start", "match": "打开电脑", "reply": "好的，正在打开电脑"}, {"command": "./pc.sh stop", "match": "关闭电脑", "reply": "好的，正在关闭电脑"}]}
+{
+ "description": "喊打开电脑用 WOL 唤醒，关闭电脑 SSH 关机",
+ "enabled": true,
+ "name": "电脑开关机",
+ "triggers": [
+  {
+   "command": "./pc.sh start",
+   "match": "打开电脑",
+   "reply": "好的，正在打开电脑"
+  },
+  {
+   "command": "./pc.sh stop",
+   "match": "关闭电脑",
+   "reply": "好的，正在关闭电脑"
+  }
+ ],
+ "config": [
+  {
+   "key": "pc_ip",
+   "label": "电脑 IP"
+  },
+  {
+   "key": "pc_mac",
+   "label": "电脑 MAC"
+  },
+  {
+   "key": "pc_user",
+   "label": "Windows 用户名"
+  },
+  {
+   "key": "pc_pass",
+   "label": "Windows 密码",
+   "type": "password"
+  },
+  {
+   "key": "broadcast",
+   "label": "广播地址"
+  }
+ ]
+}

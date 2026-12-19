@@ -210,5 +210,15 @@
 </div>
 <div id="toast"></div>
 <script src="/app.js"></script>
+<div id="pluginModal" class="modal" style="display:none">
+  <div class="modal-box">
+    <h3 id="pluginModalTitle">插件配置</h3>
+    <div id="pluginModalFields"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" onclick="closePluginConfig()">取消</button>
+      <button class="btn" onclick="savePluginConfig()">保存</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>

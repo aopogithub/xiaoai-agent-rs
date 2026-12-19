@@ -29,12 +29,23 @@ pub fn load() -> Vec<Plugin> {
 }
 
 fn run(p: &Plugin, command: &str, text: &str, args: &Value) -> String {
-    let out = std::process::Command::new("/bin/sh")
-        .arg("-c").arg(command)
+    let mut cmd = std::process::Command::new("/bin/sh");
+    cmd.arg("-c").arg(command)
         .current_dir(&p.dir)
         .env("PLUGIN_TEXT", text)
-        .env("PLUGIN_ARGS", args.to_string())
-        .output();
+        .env("PLUGIN_ARGS", args.to_string());
+    // 插件配置注入 PLUGIN_<KEY> 环境变量
+    if let Ok(cs) = std::fs::read_to_string(p.dir.join("config.json")) {
+        if let Ok(cv) = serde_json::from_str::<Value>(&cs) {
+            if let Some(obj) = cv.as_object() {
+                for (k, v) in obj {
+                    cmd.env(format!("PLUGIN_{}", k.to_uppercase()),
+                            v.as_str().unwrap_or(""));
+                }
+            }
+        }
+    }
+    let out = cmd.output();
     match out {
         Ok(o) => {
             let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
@@ -139,7 +150,7 @@ pub fn list_all() -> Value {
                         "name": m["name"], "description": m["description"],
                         "enabled": m["enabled"].as_bool().unwrap_or(true),
                         "triggers": m["triggers"], "tools": m["tools"],
-                        "schedules": m["schedules"],
+                        "schedules": m["schedules"], "config": m["config"],
                     }));
                 }
             }
@@ -155,4 +166,18 @@ pub fn set_enabled(dir_name: &str, enabled: bool) -> bool {
     let Ok(mut m) = serde_json::from_str::<Value>(&s) else { return false };
     m["enabled"] = json!(enabled);
     std::fs::write(&path, serde_json::to_string_pretty(&m).unwrap_or_default()).is_ok()
+}
+
+pub fn get_config(dir_name: &str) -> Value {
+    if dir_name.contains('/') || dir_name.contains("..") { return json!({}); }
+    std::fs::read_to_string(plugins_dir().join(dir_name).join("config.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| json!({}))
+}
+
+pub fn set_config(dir_name: &str, values: &Value) -> bool {
+    if dir_name.contains('/') || dir_name.contains("..") { return false; }
+    let path = plugins_dir().join(dir_name).join("config.json");
+    std::fs::write(&path, serde_json::to_string_pretty(values).unwrap_or_default()).is_ok()
 }

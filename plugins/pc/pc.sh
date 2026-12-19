@@ -1,15 +1,15 @@
 #!/bin/sh
 # pc.sh start|stop — WOL 唤醒 / SSH 关机 Windows
 # 依赖同目录 wol、dbclient（新版 Dropbear 客户端，音箱自带太老）
-PCIP="192.168.101.16"
-PCMAC="aa:bb:cc:dd:ee:ff"
-PC_USER="yourname"
-PC_PASS="yourpassword"
+PCIP="${PLUGIN_PC_IP:-192.168.101.16}"
+PCMAC="${PLUGIN_PC_MAC:-aa:bb:cc:dd:ee:ff}"
+PC_USER="${PLUGIN_PC_USER:-yourname}"
+PC_PASS="${PLUGIN_PC_PASS:-yourpassword}"
 cd "$(dirname "$0")"
 
 case "$1" in
   start)
-    ./wol "$PCMAC" 192.168.101.255 9
+    ./wol "$PCMAC" "${PLUGIN_BROADCAST:-192.168.101.255}" 9
     echo "已发送唤醒包到 $PCMAC"
     ;;
   stop)
