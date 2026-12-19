@@ -1,0 +1,29 @@
+
+/* ===== xiaoai-agent 控制台风格覆盖 ===== */
+:root{--bg-color:#f4f6fb;--text-color:#1f2328}
+[data-theme="dark"]{--bg-color:#0b0e14;--text-color:#e6edf3}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif!important;
+  background:var(--bg-color)!important;color:var(--text-color)!important}
+header{display:none!important}
+main{padding-top:18px}
+.portlet{background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;
+  box-shadow:0 2px 10px rgba(0,0,0,.04);overflow:hidden}
+[data-theme="dark"] .portlet{background:#161b26;border-color:rgba(255,255,255,.08)}
+.portlet__head{padding:14px 18px;font-size:15px;font-weight:600;
+  border-bottom:1px solid rgba(128,128,128,.18)}
+.portlet__body{padding:16px 18px}
+.form-control{border-radius:8px!important;border:1px solid rgba(128,128,128,.35)!important;
+  padding:8px 12px!important}
+[data-theme="dark"] .form-control{background:#0f141f!important;color:#e6edf3!important;
+  border-color:rgba(255,255,255,.14)!important}
+.form-control:focus{border-color:#2f81f7!important;
+  box-shadow:0 0 0 3px rgba(47,129,247,.22)!important}
+.btn{border-radius:8px!important;padding:8px 18px!important}
+.btn-primary{background:#1f6feb!important;border-color:#1f6feb!important}
+.btn-primary:hover{background:#388bfd!important}
+label{font-size:13.5px}
+pre,#logs{border-radius:10px!important;font-size:12.5px!important}
+[data-theme="dark"] pre,[data-theme="dark"] #logs{background:#0f141f!important;color:#c9d1d9!important}
+input[type=checkbox],input[type=radio]{accent-color:#1f6feb}
+a{color:#0969da}
+[data-theme="dark"] a{color:#58a6ff}
