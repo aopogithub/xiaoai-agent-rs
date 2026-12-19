@@ -27,3 +27,7 @@ pre,#logs{border-radius:10px!important;font-size:12.5px!important}
 input[type=checkbox],input[type=radio]{accent-color:#1f6feb}
 a{color:#0969da}
 [data-theme="dark"] a{color:#58a6ff}
+/* 原生页面形式：去大容器，内容铺满 */
+body{background:transparent!important}
+.container{max-width:none!important;width:100%!important;padding:0 6px!important}
+main{padding-top:4px}
