@@ -553,10 +553,16 @@ async function openPluginConfig(dir){
   const cur=await j("/api/plugins/config?dir="+encodeURIComponent(dir));
   const vals=cur.config||{};
   document.getElementById("pluginModalTitle").textContent=(p.name||dir)+" 配置";
-  document.getElementById("pluginModalFields").innerHTML=pluginCfgFields.map(f=>
-    `<label class="cfg-label">${esc(f.label||f.key)}${f.required?" *":""}
+  document.getElementById("pluginModalFields").innerHTML=pluginCfgFields.map(f=>{
+    if(f.type==="bool") return `<label class="cfg-label cfg-bool">${esc(f.label||f.key)}
+      <span class="switch"><input type="checkbox" id="cfg-${esc(f.key)}"
+        ${vals[f.key]!=="false"?"checked":""}><span class="slider"></span></span></label>`;
+    if(f.type==="textarea") return `<label class="cfg-label">${esc(f.label||f.key)}${f.required?" *":""}
+      <textarea class="cfg-input" id="cfg-${esc(f.key)}" rows="5"
+        placeholder="${esc(f.placeholder||"")}">${esc(vals[f.key]||"")}</textarea></label>`;
+    return `<label class="cfg-label">${esc(f.label||f.key)}${f.required?" *":""}
      <input class="cfg-input" id="cfg-${esc(f.key)}" type="${f.type==="password"?"password":"text"}"
-       value="${esc(vals[f.key]||"")}"></label>`).join("");
+       value="${esc(vals[f.key]||"")}"></label>`;}).join("");
   const actions=document.querySelector("#pluginModal .modal-actions");
   actions.style.display="flex";
   actions.innerHTML='<button class="gray" onclick="closePluginConfig()">取消</button>'+
@@ -569,7 +575,8 @@ function closePluginConfig(){
 }
 async function savePluginConfig(){
   const config={};
-  for(const f of pluginCfgFields) config[f.key]=document.getElementById("cfg-"+f.key).value;
+  for(const f of pluginCfgFields){const el=document.getElementById("cfg-"+f.key);
+    config[f.key]=f.type==="bool"?(el.checked?"true":"false"):el.value;}
   const r=await post("/api/plugins/config",{dir:pluginCfgDir,config:config});
   toast(r.ok?"配置已保存":"保存失败"); if(r.ok) closePluginConfig();
 }

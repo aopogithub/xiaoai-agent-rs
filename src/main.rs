@@ -15,6 +15,29 @@ use std::io::{BufRead, Write};
 
 fn main() {
     plugins::start_enabled_services();
+    // 邮件等插件通知队列：LLM 过滤压缩后 TTS 播报
+    std::thread::spawn(|| loop {
+        std::thread::sleep(std::time::Duration::from_secs(20));
+        let dir = plugins::plugins_dir();
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let q = e.path().join("notify.jsonl");
+            let Ok(content) = std::fs::read_to_string(&q) else { continue };
+            if content.trim().is_empty() { continue; }
+            let _ = std::fs::remove_file(&q);
+            let cfg = config::Config::load(&config_path());
+            let prompt = format!(
+                "以下是刚收到的新邮件（JSON，每行一封）。只挑重要的（真人来信、工作、账单、快递、验证码、安全提醒），                 忽略广告、订阅、系统通知。若没有重要的，只回复 SKIP。                 若有，用一两句话口语化播报梗概：谁发的、什么事。不要念全文。\n{content}");
+            let msgs = vec![serde_json::json!({"role":"user","content":prompt})];
+            if let Ok(r) = llm::call_llm(&cfg, &msgs) {
+                let t = r.message["content"].as_str().unwrap_or("").trim().to_string();
+                if !t.is_empty() && t != "SKIP" {
+                    eprintln!("[mail] 播报: {t}");
+                    instruction::speak(&t);
+                }
+            }
+        }
+    });
     let args: Vec<String> = std::env::args().collect();
     let cfg_path = std::env::var("XIAODU_CONFIG").unwrap_or_else(|_| "config.json".into());
     let cfg = config::Config::load(&cfg_path);

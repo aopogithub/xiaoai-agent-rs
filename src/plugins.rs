@@ -396,7 +396,7 @@ pub fn page_plugins() -> Value {
         for p in arr {
             let dir = p["dir"].as_str().unwrap_or("");
             if p["enabled"].as_bool() != Some(true) { continue; }
-            if let Some((_c, port, title)) = service_info(dir) {
+            if let Some((_c, port, title)) = service_info(dir) { if port == 0 { continue; }
                 out.push(json!({"dir": dir, "title": title, "port": port}));
             }
         }

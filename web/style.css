@@ -403,3 +403,6 @@ td.time{white-space:nowrap;color:var(--mut)}
 .card-title-row{display:flex;justify-content:space-between;align-items:center}
 .cpu-temp{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
 .cpu-temp-label{font-size:13px;color:var(--muted,#8b949e);margin-left:auto}
+
+.cfg-bool{display:flex;justify-content:space-between;align-items:center}
+textarea.cfg-input{resize:vertical;font-family:inherit}
