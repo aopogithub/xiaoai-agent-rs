@@ -390,3 +390,5 @@ td.time{white-space:nowrap;color:var(--mut)}
 .plugin-readme{white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.6;margin:0}
 .plugin-del{margin-right:auto;margin-left:14px}
 .plugin-del:hover{color:#ff5c5c}
+
+.btn.danger{background:#e5484d;color:#fff}

@@ -551,7 +551,10 @@ async function openPluginConfig(dir){
     `<label class="cfg-label">${esc(f.label||f.key)}${f.required?" *":""}
      <input class="cfg-input" id="cfg-${esc(f.key)}" type="${f.type==="password"?"password":"text"}"
        value="${esc(vals[f.key]||"")}"></label>`).join("");
-  document.querySelector("#pluginModal .modal-actions").style.display="flex";
+  const actions=document.querySelector("#pluginModal .modal-actions");
+  actions.style.display="flex";
+  actions.innerHTML='<button class="gray" onclick="closePluginConfig()">取消</button>'+
+    '<button class="btn" onclick="savePluginConfig()">保存</button>';
   document.getElementById("pluginModal").style.display="flex";
 }
 function closePluginConfig(){document.getElementById("pluginModal").style.display="none";}
@@ -562,9 +565,21 @@ async function savePluginConfig(){
   toast(r.ok?"配置已保存":"保存失败"); if(r.ok) closePluginConfig();
 }
 
-async function deletePlugin(dir,name){
-  if(!confirm("确定删除插件「"+name+"」？目录和配置都会删掉。")) return;
-  const r=await post("/api/plugins/delete",{dir:dir});
+let pluginDelDir="";
+function deletePlugin(dir,name){
+  pluginDelDir=dir;
+  document.getElementById("pluginModalTitle").textContent="删除插件";
+  document.getElementById("pluginModalFields").innerHTML=
+    '<p class="hint">确定删除插件「'+esc(name)+'」？目录和配置都会删掉。</p>';
+  const actions=document.querySelector("#pluginModal .modal-actions");
+  actions.style.display="flex";
+  actions.innerHTML='<button class="gray" onclick="closePluginConfig()">取消</button>'+
+    '<button class="btn danger" onclick="confirmDeletePlugin()">删除</button>';
+  document.getElementById("pluginModal").style.display="flex";
+}
+async function confirmDeletePlugin(){
+  const r=await post("/api/plugins/delete",{dir:pluginDelDir});
+  closePluginConfig();
   toast(r.ok?"插件已删除":"删除失败"); loadPlugins();
 }
 async function openPluginReadme(dir,name){
