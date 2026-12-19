@@ -16,16 +16,17 @@ pub static FROZEN: Mutex<Option<u64>> = Mutex::new(None);
 pub fn flush_pending() {
     if let Some(url) = PENDING.lock().unwrap().take() {
         std::thread::spawn(move || {
-            // 等回复 TTS 播完（status 1->0/3）再放歌，最多等 30 秒
-            let mut seen = false;
-            for _ in 0..300 {
+            // 只等回复 TTS 念完（标记文件消失），不等原厂播放结束；
+            // 原厂正在放有声/音乐时也要打断切到点播
+            for _ in 0..150 {
+                if !std::path::Path::new("/tmp/xiaodu_agent_tts").exists() { break; }
                 std::thread::sleep(std::time::Duration::from_millis(100));
-                let st = status();
-                if st["playing"].as_bool().unwrap_or(false) { seen = true; }
-                else if seen { break; }
             }
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let _ = Command::new("ubus").args(["call", "mediaplayer",
+                "player_play_operation", "{\"action\":\"stop\"}"]).output();
+            std::thread::sleep(std::time::Duration::from_millis(300));
             eprintln!("flush_pending: play {}", play_url(&url));
-            // 核查真的播起来，没播重推一次
             std::thread::sleep(std::time::Duration::from_millis(1500));
             if !status()["playing"].as_bool().unwrap_or(false) {
                 eprintln!("flush_pending: retry {}", play_url(&url));
