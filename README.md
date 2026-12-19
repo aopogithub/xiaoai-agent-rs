@@ -14,7 +14,7 @@
 
 ## 安装
 
-前置：音箱已刷 OH2P 补丁固件、SSH 已开。刷机步骤见 [open-xiaoai]([https://github.com/idootop/open-xiaoai/tree/main/packages/client-patch](https://github.com/idootop/open-xiaoai/blob/main/docs/flash.md))；现成的 OH2P 1.62.41 补丁固件（root-patched.squashfs 等）在本仓库 Release 的 oh2p-1.62.41-patched.tar.gz。
+前置：音箱已刷 OH2P 补丁固件、SSH 已开。刷机步骤见 [open-xiaoai](([https://github.com/idootop/open-xiaoai/blob/main/docs/flash.md]))；现成的 OH2P 1.62.41 补丁固件（root-patched.squashfs 等）在本仓库 Release 的 oh2p-1.62.41-patched.tar.gz。
 
 SSH 进音箱执行一条命令：
 
