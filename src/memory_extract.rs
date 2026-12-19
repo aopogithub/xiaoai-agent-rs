@@ -49,7 +49,7 @@ pub fn extract(cfg: &Config, history_path: &str, memory_path: &str) -> Result<us
     let existing = std::fs::read_to_string(memory_path).unwrap_or_default();
     let prompt = format!(
         "已有长期记忆：\n{existing}\n\n新对话：\n{convo}\n\n\
-         从新对话中提炼值得长期记住的新信息（用户偏好、家庭成员、重要事实、习惯），\
+         只提炼会改变以后回复的长期事实：姓名、家庭成员、住址城市、明确偏好、固定指令约定。严禁记录：问过什么问题、点过什么歌/诗词、测试语句、一次性请求、闲聊内容、「主人会问/会点/习惯问」这类行为流水账。拿不准就不记，宁缺毋滥。\
          已有记忆里有的不要重复。每条一行，不要编号，不要解释。\
          没有新信息只输出 NONE。"
     );
@@ -80,7 +80,7 @@ fn tidy(cfg: &Config, memory_path: &str) {
     let mem = std::fs::read_to_string(memory_path).unwrap_or_default();
     if mem.lines().count() < 5 { return; }
     let prompt = format!(
-        "整理下面的长期记忆：合并重复条目、去掉日期前缀、压缩冗余表述，\
+        "整理下面的长期记忆：合并重复条目、去掉日期前缀、压缩冗余表述，删除流水账条目（问过什么、点过什么、测试语句、「主人会问/会点」类），只保留长期事实，\
          不要丢失任何事实，不要新增内容。每条一行，不要编号，不要解释。\n\n{mem}"
     );
     let Ok(out) = llm_text(cfg, "你是记忆整理助手，只输出整理结果。", &prompt) else {
