@@ -193,6 +193,10 @@ fn looks_like_home(text: &str) -> bool {
         }) || actions.iter().any(|a| text.contains(a.as_str())))
     }) || (text.contains("空调") && text.contains("度"));
     // 天气/温度/闹钟提醒类同样快通道：分类延迟会让放行标记赶不上原厂播报
+    let custom = list_of(&lists, "custom", &[]);
+    if custom.iter().any(|k| !k.is_empty() && text.contains(k.as_str())) {
+        return true;
+    }
     let fast = list_of(&lists, "fast", &[
         "天气", "气温", "温度", "下雨", "下雪", "空气质量", "湿度",
         "闹钟", "提醒我", "叫醒", "叫我起床",
