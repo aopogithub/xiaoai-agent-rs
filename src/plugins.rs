@@ -340,7 +340,7 @@ pub fn start_service(dir_name: &str) {
         .open(dir.join("service.log"))
         .unwrap_or_else(|_| std::fs::File::create("/dev/null").unwrap());
     let mut c = Command::new("sh");
-    c.arg("-c").arg(&cmd).current_dir(&dir);
+    c.arg("-c").arg(format!("exec {cmd}")).current_dir(&dir);
     if let Some(obj) = get_config(dir_name).as_object() {
         for (k, v) in obj {
             if let Some(v) = v.as_str() {
