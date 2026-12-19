@@ -25,6 +25,7 @@ mv /data/xiaoai-agent/xiaoai-agent.new /data/xiaoai-agent/xiaoai-agent
 [ -f /data/xiaoai-agent/native.json ] || dl /data/xiaoai-agent/native.json native.json
 mkdir -p /data/xiaoai-agent/plugins/pc
 dl /data/xiaoai-agent/plugins/pc/wol wol 2>/dev/null && chmod 755 /data/xiaoai-agent/plugins/pc/wol || true
+dl /data/xiaoai-agent/plugins/pc/dbclient dbclient 2>/dev/null && chmod 755 /data/xiaoai-agent/plugins/pc/dbclient || true
 chmod 600 /data/xiaoai-agent/config.json
 touch /data/xiaoai-agent/memory.md /data/xiaoai-agent/history.jsonl
 
