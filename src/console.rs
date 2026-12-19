@@ -263,11 +263,25 @@ impl Console {
         } else {
             r.send_bytes(raw_body)
         };
-        let resp = match resp {
+        let mut resp = match resp {
             Ok(r) => r,
             Err(ureq::Error::Status(_, r)) => r,
             Err(e) => return err(502, &format!("插件服务未响应: {e}")),
         };
+        // 跳登录页 -> 自动登录后带 cookie 重试，并把 cookie 种给浏览器
+        let mut extra_cookie: Option<String> = None;
+        if (300..400).contains(&resp.status())
+            && resp.header("location").map(|l| l.contains("login")).unwrap_or(false)
+        {
+            if let Some(cookie) = self.auto_login_cookie(dir, port) {
+                let agent = ureq::AgentBuilder::new().redirects(0)
+                    .timeout(std::time::Duration::from_secs(15)).build();
+                if let Ok(r2) = agent.get(&url).set("cookie", &cookie).call() {
+                    resp = r2;
+                    extra_cookie = Some(cookie);
+                }
+            }
+        }
         let status = resp.status();
         let ctype = resp.content_type().to_string();
         let mut headers: Vec<(String, String)> = Vec::new();
@@ -286,13 +300,20 @@ impl Console {
         let _ = resp.into_reader().take(8 * 1024 * 1024).read_to_end(&mut buf);
         if ctype.contains("text/html") {
             let html = String::from_utf8_lossy(&buf).to_string();
-            let theme = format!("<style>{}</style>",
-                include_str!("../web/plugin-theme.css"));
+            let theme_css = if query.contains("_theme=light") {
+                include_str!("../web/plugin-theme-light.css")
+            } else {
+                include_str!("../web/plugin-theme.css")
+            };
+            let theme = format!("<style>{theme_css}</style>");
             let html = match html.find("</head>") {
                 Some(i) => format!("{}{}{}", &html[..i], theme, &html[i..]),
                 None => format!("{theme}{html}"),
             };
             buf = html.into_bytes();
+        }
+        if let Some(c) = extra_cookie {
+            headers.push(("Set-Cookie".into(), format!("{c}; Path=/")));
         }
         let mut out = Response::from_data(buf).with_status_code(status)
             .with_header(Header::from_bytes(
@@ -303,6 +324,30 @@ impl Console {
             }
         }
         out
+    }
+
+    /// 服务插件自动登录：复用控制台登录态，用户不用再登插件自己的账号。
+    /// 账号存插件 config.json（auto_user/auto_pass），首次自动生成并创建管理员。
+    fn auto_login_cookie(&self, dir: &str, port: u16) -> Option<String> {
+        let cfg = crate::plugins::get_config(dir);
+        let (user, pass) = match (cfg["auto_user"].as_str(), cfg["auto_pass"].as_str()) {
+            (Some(u), Some(p)) if !u.is_empty() => (u.to_string(), p.to_string()),
+            _ => {
+                let u = "admin".to_string();
+                let p = random_hex(16);
+                let mut c = cfg.clone();
+                c["auto_user"] = json!(u);
+                c["auto_pass"] = json!(p);
+                crate::plugins::set_config(dir, &c);
+                (u, p)
+            }
+        };
+        let agent = ureq::AgentBuilder::new().redirects(0)
+            .timeout(std::time::Duration::from_secs(10)).build();
+        let resp = agent.post(&format!("http://127.0.0.1:{port}/loginFunc"))
+            .send_json(json!({"Username": user, "Password": pass})).ok()?;
+        let cookie = resp.header("set-cookie")?.to_string();
+        Some(cookie.split(';').next().unwrap_or("").to_string())
     }
 
     fn handle(

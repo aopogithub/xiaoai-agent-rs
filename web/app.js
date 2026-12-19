@@ -23,7 +23,7 @@ function toast(text) {
 function toggleTheme() {
   const cur = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
   document.documentElement.dataset.theme = cur;
-  localStorage.setItem('theme', cur);
+  localStorage.setItem('theme', cur); reloadPluginFrame();
   syncThemeBtn();
 }
 function syncThemeBtn() {
@@ -640,9 +640,12 @@ async function renderPluginPages(){
       b.classList.add("active");
       document.querySelectorAll(".page").forEach(e=>e.classList.remove("active"));
       document.getElementById("page-plugin-page").classList.add("active");
-      document.getElementById("pluginPageFrame").src="/plugin-page/"+pg.dir+"/";
+      document.getElementById("pluginPageFrame").src="/plugin-page/"+pg.dir+
+        "/?_theme="+(document.documentElement.dataset.theme||"dark");
     };
     nav.appendChild(b);
   });
 }
 renderPluginPages();
+
+function reloadPluginFrame(){const f=document.getElementById('pluginPageFrame');if(f&&f.src&&document.getElementById('page-plugin-page').classList.contains('active')){const u=new URL(f.src);u.searchParams.set('_theme',document.documentElement.dataset.theme||'dark');f.src=u.toString();}}
