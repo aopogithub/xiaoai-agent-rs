@@ -58,7 +58,7 @@ impl Agent {
             .filter(|p| !p.trim().is_empty())
             .unwrap_or_else(|| SYSTEM_PROMPT.to_string());
         system.push_str("
-闹钟、提醒、家电控制由原厂执行，你只确认，不要用 exec 自己实现。历史里的[原厂已处理]是系统标记，不是你说的话，回复里绝不要输出这个标记。");
+闹钟、提醒、家电控制由原厂执行，你只确认，不要用 exec 自己实现。");
         if !self.memory.is_empty() {
             system.push_str("\n你记住的关于主人的事：\n");
             system.push_str(&self.memory);
@@ -124,15 +124,6 @@ impl Agent {
             reply = "操作步骤太多，我先停一下，你再说具体一点。".into();
         }
 
-        // 回复清洗：LLM 学历史标记时不许播出去
-        if reply.contains("[原厂已处理]") || reply.contains("[闭嘴]") && reply.trim() != "[闭嘴]" {
-            reply = reply.replace("[原厂已处理]", "").replace("[闭嘴]", "").trim().to_string();
-            if reply.is_empty() {
-                reply = if self.last_tools.iter().any(|t| t == "play_music") {
-                    "好的，正在播放。".into()
-                } else { "好的。".into() };
-            }
-        }
         // 点播兜底：LLM 只口头说播放没调工具时，强制真播放
         if !self.last_tools.iter().any(|t| t == "play_music") {
             let q = user_text.trim();
