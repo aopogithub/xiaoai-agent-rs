@@ -2,7 +2,7 @@
 //! 命令在插件目录下 sh -c 执行，环境变量 PLUGIN_TEXT（原话）/PLUGIN_ARGS（工具参数JSON），
 //! stdout 即回复。每次调用重新扫描目录，装/改插件不用重启。
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub fn plugins_dir() -> PathBuf {
@@ -139,6 +139,18 @@ pub fn run_schedule(p: &Plugin, command: &str) -> String {
 }
 
 /// 控制台列表（含禁用）
+fn dir_size(dir: &Path) -> u64 {
+    let mut total = 0u64;
+    if let Ok(rd) = fs::read_dir(dir) {
+        for e in rd.flatten() {
+            if let Ok(md) = e.metadata() {
+                total += if md.is_dir() { dir_size(&e.path()) } else { md.len() };
+            }
+        }
+    }
+    total
+}
+
 pub fn list_all() -> Value {
     let mut out = Vec::new();
     if let Ok(rd) = std::fs::read_dir(plugins_dir()) {
