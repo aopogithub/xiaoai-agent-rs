@@ -195,6 +195,13 @@ impl Console {
                 Some((p, q)) => (p.to_string(), q.to_string()),
                 None => (url.clone(), String::new()),
             };
+            if path.starts_with("/plugin-page/") {
+                let mut raw: Vec<u8> = Vec::new();
+                let _ = req.as_reader().take(4 * 1024 * 1024).read_to_end(&mut raw);
+                let resp = self.proxy_plugin_page(&req, &path, &query, &raw);
+                let _ = req.respond(resp);
+                return;
+            }
             let mut body = String::new();
             if *req.method() == Method::Post {
                 let _ = req.as_reader().take(65536).read_to_string(&mut body);
@@ -209,6 +216,93 @@ impl Console {
                 resp = resp.with_header(Header::from_bytes(k.as_bytes(), v.as_bytes()).unwrap());
             }
         let _ = req.respond(resp);
+    }
+
+    /// 服务插件页面反向代理：同端口 /plugin-page/<dir>/... -> 127.0.0.1:<port>/...
+    /// HTML 注入控制台主题 CSS（通用机制，所有服务插件复用）
+    fn proxy_plugin_page(
+        &self,
+        req: &tiny_http::Request,
+        path: &str,
+        query: &str,
+        raw_body: &[u8],
+    ) -> Response<std::io::Cursor<Vec<u8>>> {
+        let err = |code: u16, msg: &str| {
+            Response::from_string(msg.to_string()).with_status_code(code)
+        };
+        if !self.authed(req) {
+            return err(401, "unauthorized");
+        }
+        let rest = path.trim_start_matches("/plugin-page/");
+        let (dir, sub) = match rest.split_once('/') {
+            Some((d, s)) => (d, format!("/{s}")),
+            None => (rest, "/".to_string()),
+        };
+        let Some((_cmd, port, _title)) = crate::plugins::service_info(dir) else {
+            return err(404, "no such plugin page");
+        };
+        let mut url = format!("http://127.0.0.1:{port}{sub}");
+        if !query.is_empty() { url.push('?'); url.push_str(query); }
+        let agent = ureq::AgentBuilder::new().redirects(0)
+            .timeout(std::time::Duration::from_secs(15)).build();
+        let mut r = match *req.method() {
+            Method::Post => agent.post(&url),
+            Method::Put => agent.put(&url),
+            Method::Delete => agent.delete(&url),
+            _ => agent.get(&url),
+        };
+        for h in req.headers() {
+            let name = h.field.as_str().to_string().to_ascii_lowercase();
+            if ["cookie", "content-type", "accept", "x-requested-with"]
+                .contains(&name.as_str()) {
+                r = r.set(&name, &h.value.to_string());
+            }
+        }
+        let resp = if raw_body.is_empty() && *req.method() == Method::Get {
+            r.call()
+        } else {
+            r.send_bytes(raw_body)
+        };
+        let resp = match resp {
+            Ok(r) => r,
+            Err(ureq::Error::Status(_, r)) => r,
+            Err(e) => return err(502, &format!("插件服务未响应: {e}")),
+        };
+        let status = resp.status();
+        let ctype = resp.content_type().to_string();
+        let mut headers: Vec<(String, String)> = Vec::new();
+        for name in resp.headers_names() {
+            let ln = name.to_ascii_lowercase();
+            if ["set-cookie", "location", "cache-control"].contains(&ln.as_str()) {
+                if let Some(v) = resp.header(&name) {
+                    let v = if ln == "location" && v.starts_with('/') {
+                        format!("/plugin-page/{dir}{v}")
+                    } else { v.to_string() };
+                    headers.push((name, v));
+                }
+            }
+        }
+        let mut buf: Vec<u8> = Vec::new();
+        let _ = resp.into_reader().take(8 * 1024 * 1024).read_to_end(&mut buf);
+        if ctype.contains("text/html") {
+            let html = String::from_utf8_lossy(&buf).to_string();
+            let theme = format!("<style>{}</style>",
+                include_str!("../web/plugin-theme.css"));
+            let html = match html.find("</head>") {
+                Some(i) => format!("{}{}{}", &html[..i], theme, &html[i..]),
+                None => format!("{theme}{html}"),
+            };
+            buf = html.into_bytes();
+        }
+        let mut out = Response::from_data(buf).with_status_code(status)
+            .with_header(Header::from_bytes(
+                &b"Content-Type"[..], ctype.as_bytes()).unwrap());
+        for (k, v) in headers {
+            if let Ok(h) = Header::from_bytes(k.as_bytes(), v.as_bytes()) {
+                out = out.with_header(h);
+            }
+        }
+        out
     }
 
     fn handle(

@@ -1,0 +1,10 @@
+{
+  "name": "DDNS",
+  "description": "动态域名解析（ddns-go），启用后控制台出现 DDNS 页面",
+  "enabled": false,
+  "service": {
+    "command": "./ddns-go -l 127.0.0.1:9876 -f 300 -c ./ddns_config.yaml",
+    "port": 9876,
+    "page_title": "DDNS"
+  }
+}

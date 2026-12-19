@@ -1,0 +1,19 @@
+/* 注入服务插件页面的控制台主题（通用）：深色底、卡片、蓝按钮 */
+:root{color-scheme:dark}
+body{background:#0b0e14!important;color:#e6edf3!important;
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif!important}
+header,.navbar{background:#0b0e14!important;box-shadow:none!important}
+.portlet,.card{background:#161b26!important;border:1px solid rgba(255,255,255,.08)!important;
+  border-radius:14px!important;color:#e6edf3!important}
+.portlet__head{color:#e6edf3!important;border-bottom:1px solid rgba(255,255,255,.08)!important}
+.form-control,select.form-control,textarea.form-control,input{
+  background:#0f141f!important;color:#e6edf3!important;
+  border:1px solid rgba(255,255,255,.14)!important;border-radius:8px!important}
+.form-control:focus{border-color:#2f81f7!important;box-shadow:0 0 0 3px rgba(47,129,247,.25)!important}
+.btn-primary{background:#1f6feb!important;border-color:#1f6feb!important;border-radius:8px!important}
+.btn{border-radius:8px!important}
+a{color:#58a6ff}
+.text-muted,small{color:#8b949e!important}
+pre,#logs{background:#0f141f!important;color:#c9d1d9!important;border-radius:10px!important;
+  border:1px solid rgba(255,255,255,.08)!important}
+input[type=checkbox],input[type=radio]{accent-color:#2f81f7}

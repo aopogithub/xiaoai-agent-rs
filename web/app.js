@@ -623,5 +623,26 @@ async function installPlugin(dir){
   toast("安装中…");
   const r=await post("/api/plugins/install",{dir:dir});
   toast(r.ok?"安装完成":"安装失败："+(r.error||""));
-  if(r.ok){ closePluginConfig(); loadPlugins(); }
+  if(r.ok){ closePluginConfig(); loadPlugins(); renderPluginPages(); }
 }
+
+// 服务插件页面菜单（动态）
+async function renderPluginPages(){
+  const r=await j("/api/plugins");
+  document.querySelectorAll(".plugin-page-nav").forEach(e=>e.remove());
+  const nav=document.querySelector(".nav");
+  (r.pages||[]).forEach(pg=>{
+    const b=document.createElement("button");
+    b.className="plugin-page-nav";
+    b.innerHTML='<span class="ico">◆</span>'+esc(pg.title);
+    b.onclick=()=>{
+      document.querySelectorAll(".nav button").forEach(e=>e.classList.remove("active"));
+      b.classList.add("active");
+      document.querySelectorAll(".page").forEach(e=>e.classList.remove("active"));
+      document.getElementById("page-plugin-page").classList.add("active");
+      document.getElementById("pluginPageFrame").src="/plugin-page/"+pg.dir+"/";
+    };
+    nav.appendChild(b);
+  });
+}
+renderPluginPages();

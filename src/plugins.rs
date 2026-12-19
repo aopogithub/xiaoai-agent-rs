@@ -3,6 +3,7 @@
 //! stdout 即回复。每次调用重新扫描目录，装/改插件不用重启。
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::process::Command;
 
 pub fn plugins_dir() -> PathBuf {
     std::env::var("XIAODU_PLUGINS").map(PathBuf::from)
@@ -185,7 +186,12 @@ pub fn set_enabled(dir_name: &str, enabled: bool) -> bool {
     let Ok(s) = std::fs::read_to_string(&path) else { return false };
     let Ok(mut m) = serde_json::from_str::<Value>(&s) else { return false };
     m["enabled"] = json!(enabled);
-    std::fs::write(&path, serde_json::to_string_pretty(&m).unwrap_or_default()).is_ok()
+    let ok = std::fs::write(&path,
+        serde_json::to_string_pretty(&m).unwrap_or_default()).is_ok();
+    if ok && service_info(dir_name).is_some() {
+        if enabled { start_service(dir_name); } else { stop_service(dir_name); }
+    }
+    ok
 }
 
 pub fn get_config(dir_name: &str) -> Value {
@@ -206,6 +212,7 @@ pub fn delete(dir_name: &str) -> bool {
     if dir_name.contains('/') || dir_name.contains("..") || dir_name.is_empty() {
         return false;
     }
+    stop_service(dir_name);
     std::fs::remove_dir_all(plugins_dir().join(dir_name)).is_ok()
 }
 
@@ -307,4 +314,87 @@ pub fn install(dir_name: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// 服务型插件：manifest.service {command, port, page_title}
+pub fn service_info(dir_name: &str) -> Option<(String, u16, String)> {
+    if dir_name.contains('/') || dir_name.contains("..") { return None; }
+    let ms = std::fs::read_to_string(
+        plugins_dir().join(dir_name).join("plugin.json")).ok()?;
+    let m: Value = serde_json::from_str(&ms).ok()?;
+    let svc = &m["service"];
+    Some((svc["command"].as_str()?.to_string(),
+          svc["port"].as_u64()? as u16,
+          svc["page_title"].as_str().unwrap_or("插件").to_string()))
+}
+
+fn pid_path(dir_name: &str) -> PathBuf {
+    plugins_dir().join(dir_name).join(".service.pid")
+}
+
+pub fn start_service(dir_name: &str) {
+    let Some((cmd, _port, _)) = service_info(dir_name) else { return };
+    stop_service(dir_name);
+    let dir = plugins_dir().join(dir_name);
+    let log = || std::fs::OpenOptions::new().create(true).append(true)
+        .open(dir.join("service.log"))
+        .unwrap_or_else(|_| std::fs::File::create("/dev/null").unwrap());
+    let mut c = Command::new("sh");
+    c.arg("-c").arg(&cmd).current_dir(&dir);
+    if let Some(obj) = get_config(dir_name).as_object() {
+        for (k, v) in obj {
+            if let Some(v) = v.as_str() {
+                c.env(format!("PLUGIN_{}", k.to_uppercase()), v);
+            }
+        }
+    }
+    match c.stdout(std::process::Stdio::from(log()))
+        .stderr(std::process::Stdio::from(log())).spawn()
+    {
+        Ok(child) => {
+            let _ = std::fs::write(pid_path(dir_name), child.id().to_string());
+            eprintln!("[plugins] 服务 {dir_name} 已启动 pid={}", child.id());
+        }
+        Err(e) => eprintln!("[plugins] 服务 {dir_name} 启动失败: {e}"),
+    }
+}
+
+pub fn stop_service(dir_name: &str) {
+    if let Ok(pid) = std::fs::read_to_string(pid_path(dir_name)) {
+        let pid = pid.trim();
+        if !pid.is_empty() && pid.chars().all(|c| c.is_ascii_digit()) {
+            let _ = Command::new("sh").arg("-c")
+                .arg(format!("kill {pid} 2>/dev/null; sleep 1; kill -9 {pid} 2>/dev/null"))
+                .status();
+        }
+        let _ = std::fs::remove_file(pid_path(dir_name));
+    }
+}
+
+/// agent 启动时拉起所有已启用的服务插件
+pub fn start_enabled_services() {
+    if let Some(arr) = list_all().as_array() {
+        for p in arr {
+            let dir = p["dir"].as_str().unwrap_or("");
+            if p["enabled"].as_bool() == Some(true)
+                && service_info(dir).is_some() {
+                start_service(dir);
+            }
+        }
+    }
+}
+
+/// 已启用且带页面的服务插件（供控制台菜单）
+pub fn page_plugins() -> Value {
+    let mut out = Vec::new();
+    if let Some(arr) = list_all().as_array() {
+        for p in arr {
+            let dir = p["dir"].as_str().unwrap_or("");
+            if p["enabled"].as_bool() != Some(true) { continue; }
+            if let Some((_c, port, title)) = service_info(dir) {
+                out.push(json!({"dir": dir, "title": title, "port": port}));
+            }
+        }
+    }
+    json!(out)
 }

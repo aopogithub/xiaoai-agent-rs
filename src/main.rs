@@ -14,6 +14,7 @@ mod tools;
 use std::io::{BufRead, Write};
 
 fn main() {
+    plugins::start_enabled_services();
     let args: Vec<String> = std::env::args().collect();
     let cfg_path = std::env::var("XIAODU_CONFIG").unwrap_or_else(|_| "config.json".into());
     let cfg = config::Config::load(&cfg_path);

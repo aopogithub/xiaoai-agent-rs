@@ -53,3 +53,20 @@ plugins/
 - 环境变量：`PLUGIN_TEXT` 原话、`PLUGIN_ARGS` 工具参数 JSON、`PLUGIN_<KEY>` 配置值（key 大写，如 `PLUGIN_PC_IP`）
 - stdout 即回复/工具结果，stderr 只在失败时拼进回复
 - 插件自己的脚本、二进制依赖都放插件目录，自包含
+
+## 服务型插件（常驻进程 + 控制台页面）
+
+manifest 加 `service` 字段：
+
+```json
+"service": {
+  "command": "./myservice -l 127.0.0.1:9876",
+  "port": 9876,
+  "page_title": "我的服务"
+}
+```
+
+- 插件启用时 agent 拉起进程，禁用/删除时杀掉，agent 启动自动拉起已启用的
+- 服务只绑 127.0.0.1，控制台侧边栏出现 page_title 菜单，页面经控制台
+  同端口 `/plugin-page/<目录>/` 反向代理访问，并注入控制台深色主题
+- 示例见 `plugins/ddns`（ddns-go）
