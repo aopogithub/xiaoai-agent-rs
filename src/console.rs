@@ -301,7 +301,11 @@ impl Console {
         let _ = resp.into_reader().take(8 * 1024 * 1024).read_to_end(&mut buf);
         if ctype.contains("text/html") {
             let html = String::from_utf8_lossy(&buf).to_string();
-            let theme_css = if query.contains("_theme=light") {
+            let cookie_theme_light = req.headers().iter().any(|h|
+                h.field.as_str().to_ascii_lowercase() == "cookie"
+                    && h.value.to_string().contains("xiaoai_theme=light"));
+            let theme_css = if query.contains("_theme=light")
+                || (!query.contains("_theme=dark") && cookie_theme_light) {
                 include_str!("../web/plugin-theme-light.css")
             } else {
                 include_str!("../web/plugin-theme.css")
