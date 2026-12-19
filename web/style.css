@@ -399,3 +399,6 @@ td.time{white-space:nowrap;color:var(--mut)}
 .avail-row p{margin:4px 0 0}
 
 .modal-box.wide{max-width:920px;width:100%}
+
+.card-title-row{display:flex;justify-content:space-between;align-items:center}
+.cpu-temp{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}

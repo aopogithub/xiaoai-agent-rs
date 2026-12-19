@@ -717,7 +717,10 @@ fn sys_stats() -> Value {
     let mem_pct = if mem_total > 0 {
         (mem_total - mem_avail) as f64 / mem_total as f64 * 100.0
     } else { 0.0 };
-    json!({"cpu_pct": (cpu_pct * 10.0).round() / 10.0,
+    let temp_c = std::fs::read_to_string("/sys/class/thermal/thermal_zone0/temp")
+        .ok().and_then(|t| t.trim().parse::<f64>().ok()).map(|v| v / 1000.0);
+    json!({"temp_c": temp_c,
+           "cpu_pct": (cpu_pct * 10.0).round() / 10.0,
            "mem_pct": (mem_pct * 10.0).round() / 10.0,
            "mem_used_mb": (mem_total - mem_avail) / 1024,
            "mem_total_mb": mem_total / 1024})

@@ -403,6 +403,12 @@ async function pollSys() {
   const s = await j('/api/status');
   if (!s.ok || !s.sys) return;
   sysHist.push({cpu: s.sys.cpu_pct, mem: s.sys.mem_pct});
+  const te = document.getElementById('cpuTemp');
+  if (te && s.sys.temp_c != null) {
+    const t = s.sys.temp_c;
+    te.textContent = t.toFixed(0) + '°C';
+    te.style.color = t < 75 ? '#3fb950' : t <= 85 ? '#d29922' : '#f85149';
+  }
   if (sysHist.length > 60) sysHist.shift();
   drawSys();
   document.getElementById('sysInfo').textContent =
