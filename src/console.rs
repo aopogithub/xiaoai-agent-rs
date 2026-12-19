@@ -238,7 +238,7 @@ impl Console {
             Some((d, s)) => (d, format!("/{s}")),
             None => (rest, "/".to_string()),
         };
-        let Some((_cmd, port, _title, keep_prefix)) = crate::plugins::service_info(dir) else {
+        let Some((_cmd, port, _title, keep_prefix, theme_css_on)) = crate::plugins::service_info(dir) else {
             return err(404, "no such plugin page");
         };
         let sub = if keep_prefix { path.to_string() } else { sub };
@@ -310,7 +310,14 @@ impl Console {
             } else {
                 include_str!("../web/plugin-theme.css")
             };
-            let theme = format!("<style>{theme_css}</style>");
+            let light = query.contains("_theme=light")
+                || (!query.contains("_theme=dark") && cookie_theme_light);
+            let theme = if theme_css_on {
+                format!("<style>{theme_css}</style>")
+            } else {
+                format!("<script>document.addEventListener('DOMContentLoaded',function(){{document.body.dataset.theme='{}'}})</script>",
+                    if light { "light" } else { "dark" })
+            };
             let html = match html.find("</head>") {
                 Some(i) => format!("{}{}{}", &html[..i], theme, &html[i..]),
                 None => format!("{theme}{html}"),
