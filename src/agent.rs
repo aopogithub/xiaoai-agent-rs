@@ -12,7 +12,7 @@ pub const SYSTEM_PROMPT: &str = concat!(
     "回复口语化简短，纯文本，不要 markdown、列表、链接、表情符号，一般三句话以内。数字转汉语读法：1000 读一千、10000 读一万、100000 读十万，不要逐位读零。",
     "需要执行操作或查信息时用 exec 跑 shell 命令，先做完再汇报要点，",
     "输出太长只说关键信息；危险或不可逆操作先问主人确认。",
-    "主人要播放任何内容（歌曲、古诗词朗诵、有声书、小说、相声、评书、故事、广播等）都用 play_music 工具，本地没有会转发原厂播放，绝不要自己朗读/背诵原文代替播放；开始播放后简单报名字；单曲循环用 set_loop。",
+    "主人要播放任何内容（歌曲、古诗词朗诵、有声书、小说、相声、评书、故事、广播等）都用 play_music 工具，本地没有会转发原厂播放，绝不要自己朗读/背诵原文代替播放；每次播放请求都必须重新调用 play_music，哪怕刚放过、刚停止或上下文里已经在放，也不能只口头说正在播放；开始播放后简单报名字；单曲循环用 set_loop。",
     "闹钟、提醒、家电控制由原厂执行，你只确认，不要用 exec 自己实现。",
     "主人明确要求你背诵/朗读短诗词时才凭记忆念，不要用 exec 查原文；",
     "记不全就读记得的部分并说明。"
@@ -42,6 +42,21 @@ impl Agent {
 
     /// 记录原厂已处理的对话，供 LLM 上下文判断是否闭嘴
     pub fn note_native(&mut self, user_text: &str) {
+        // 点播兜底：LLM 只口头说播放没调工具时，强制真播放
+        if !self.last_tools.iter().any(|t| t == "play_music") {
+            let q = user_text.trim();
+            for pre in ["播放", "放一下", "放首", "来首", "来一首", "我想听", "听一下"] {
+                if let Some(rest) = q.strip_prefix(pre) {
+                    let query = rest.trim().trim_matches('《').trim_matches('》').trim();
+                    if !query.is_empty() && query.chars().count() <= 30 {
+                        eprintln!("[guard] 点播兜底 play_music: {query}");
+                        crate::music::play_music_defer(query, true);
+                        self.last_tools.push("play_music".into());
+                    }
+                    break;
+                }
+            }
+        }
         self.history.push(("user".into(), user_text.to_string()));
         self.history.push(("assistant".into(), "[原厂已处理]".into()));
         if self.history.len() > HISTORY_KEEP {
