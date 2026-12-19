@@ -31,10 +31,6 @@
    "key": "pc_pass",
    "label": "Windows 密码",
    "type": "password"
-  },
-  {
-   "key": "broadcast",
-   "label": "广播地址"
   }
  ]
 }

@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 
 case "$1" in
   start)
-    ./wol "$PCMAC" "${PLUGIN_BROADCAST:-192.168.101.255}" 9
+    ./wol "$PCMAC" "${PCIP%.*}.255" 9
     echo "已发送唤醒包到 $PCMAC"
     ;;
   stop)
