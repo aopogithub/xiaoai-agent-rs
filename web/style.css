@@ -397,3 +397,5 @@ td.time{white-space:nowrap;color:var(--mut)}
 .avail-row{display:flex;justify-content:space-between;align-items:center;gap:14px;
   padding:12px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.08))}
 .avail-row p{margin:4px 0 0}
+
+.modal-box.wide{max-width:920px;width:100%}

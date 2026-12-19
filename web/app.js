@@ -557,7 +557,10 @@ async function openPluginConfig(dir){
     '<button class="btn" onclick="savePluginConfig()">保存</button>';
   document.getElementById("pluginModal").style.display="flex";
 }
-function closePluginConfig(){document.getElementById("pluginModal").style.display="none";}
+function closePluginConfig(){
+  document.getElementById("pluginModal").style.display="none";
+  document.querySelector("#pluginModal .modal-box").classList.remove("wide");
+}
 async function savePluginConfig(){
   const config={};
   for(const f of pluginCfgFields) config[f.key]=document.getElementById("cfg-"+f.key).value;
@@ -595,6 +598,7 @@ async function openAvailablePlugins(){
   document.getElementById("pluginModalTitle").textContent="添加插件";
   document.getElementById("pluginModalFields").innerHTML='<p class="hint">加载中…</p>';
   document.querySelector("#pluginModal .modal-actions").style.display="none";
+  document.querySelector("#pluginModal .modal-box").classList.add("wide");
   document.getElementById("pluginModal").style.display="flex";
   const r=await j("/api/plugins/available");
   if(!r.ok){

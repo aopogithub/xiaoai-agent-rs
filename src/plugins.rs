@@ -295,5 +295,14 @@ pub fn install(dir_name: &str) -> Result<(), String> {
             }
         }
     }
+    // 安装完默认禁用，用户配置好再手动开启
+    let mpath = dest.join("plugin.json");
+    if let Ok(ms) = std::fs::read_to_string(&mpath) {
+        if let Ok(mut m) = serde_json::from_str::<Value>(&ms) {
+            m["enabled"] = json!(false);
+            let _ = std::fs::write(&mpath,
+                serde_json::to_string_pretty(&m).unwrap_or_default());
+        }
+    }
     Ok(())
 }
