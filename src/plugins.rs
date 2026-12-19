@@ -150,6 +150,7 @@ pub fn list_all() -> Value {
                         "dir": dir.file_name().unwrap_or_default().to_string_lossy(),
                         "name": m["name"], "description": m["description"],
                         "enabled": m["enabled"].as_bool().unwrap_or(true),
+                        "size_mb": (dir_size(&dir) as f64 / 1048576.0 * 10.0).round() / 10.0,
                         "triggers": m["triggers"], "tools": m["tools"],
                         "schedules": m["schedules"], "config": m["config"],
                     }));

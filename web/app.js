@@ -525,7 +525,7 @@ async function loadPlugins(){
     const meta=[trig?"触发词："+trig:"",tools?"LLM 工具："+tools:"",sch?"定时："+sch:""]
       .filter(Boolean).join(" · ");
     return `<div class="plugin-card">
-      <div class="plugin-head"><h3>${esc(p.name||p.dir)}</h3>
+      <div class="plugin-head"><h3>${esc(p.name||p.dir)} <span class="plugin-size">${(p.size_mb||0).toFixed(1)}MB</span></h3>
       <button class="plugin-foot-btn" onclick="openPluginReadme('${esc(p.dir)}','${esc(p.name||p.dir)}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>说明</button></div>
       <p class="plugin-desc">${esc(p.description||"")}</p>
       ${meta?`<p class="plugin-meta">${esc(meta)}</p>`:""}

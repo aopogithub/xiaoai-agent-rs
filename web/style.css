@@ -406,3 +406,5 @@ td.time{white-space:nowrap;color:var(--mut)}
 
 .cfg-bool{display:flex;justify-content:space-between;align-items:center}
 textarea.cfg-input{resize:vertical;font-family:inherit}
+
+.plugin-size{font-size:12px;color:var(--muted);font-weight:400}
