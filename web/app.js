@@ -194,7 +194,7 @@ async function loadProviders() {
           <div class="mut">${esc(p.models.join(', '))}</div>
         </div>
         <button class="gray" onclick='openProvider(${JSON.stringify(p).replace(/'/g, "&#39;")})'>编辑</button>
-        <button class="gray" onclick="deleteProvider('${esc(p.name)}')">删除</button>
+        <button class="gray" onclick="deleteProvider('${esc(p.name)}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>删除</button>
       </div>`).join('') || '<div class="mut">暂无</div>';
 }
 function openProvider(p) {
@@ -520,14 +520,14 @@ async function loadPlugins(){
       .filter(Boolean).join(" · ");
     return `<div class="plugin-card">
       <div class="plugin-head"><h3>${esc(p.name||p.dir)}</h3>
-      <button class="plugin-foot-btn" onclick="openPluginReadme('${esc(p.dir)}','${esc(p.name||p.dir)}')">说明</button></div>
+      <button class="plugin-foot-btn" onclick="openPluginReadme('${esc(p.dir)}','${esc(p.name||p.dir)}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>说明</button></div>
       <p class="plugin-desc">${esc(p.description||"")}</p>
       ${meta?`<p class="plugin-meta">${esc(meta)}</p>`:""}
       <div class="plugin-foot">
         ${(p.config&&p.config.length)?`<button class="plugin-foot-btn" onclick="openPluginConfig('${esc(p.dir)}')">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           配置</button>`:""}
-        <button class="plugin-foot-btn plugin-del" onclick="deletePlugin('${esc(p.dir)}','${esc(p.name||p.dir)}')">删除</button>
+        <button class="plugin-foot-btn plugin-del" onclick="deletePlugin('${esc(p.dir)}','${esc(p.name||p.dir)}')"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>删除</button>
         <label class="switch"><input type="checkbox" ${p.enabled?"checked":""}
           onchange="togglePlugin('${esc(p.dir)}',this.checked)"><span class="slider"></span></label>
       </div>
