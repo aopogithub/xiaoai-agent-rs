@@ -376,6 +376,14 @@ impl Console {
                 self.save_cfg(&cfg); let ok = true;
                 json_resp(json!({"ok": ok}))
             }
+            (Method::Get, "/api/plugins") => {
+                json_resp(json!({"ok": true, "plugins": crate::plugins::list_all()}))
+            }
+            (Method::Post, "/api/plugins/toggle") => {
+                let dir = body["dir"].as_str().unwrap_or("");
+                let en = body["enabled"].as_bool().unwrap_or(true);
+                json_resp(json!({"ok": crate::plugins::set_enabled(dir, en)}))
+            }
             (Method::Get, "/api/exceptions") => {
                 let lists = load_native(&self.config_path);
                 json_resp(json!({"exceptions": lists["exceptions"].as_array()

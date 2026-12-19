@@ -1,0 +1,1 @@
+{"description":"喊打开电脑用 WOL 唤醒，关闭电脑 SSH 关机","enabled":true,"name":"电脑开关机","triggers":[{"command":"/data/pc.sh start","match":"打开电脑","reply":"好的，正在打开电脑"},{"command":"/data/pc.sh stop","match":"关闭电脑","reply":"好的，正在关闭电脑"}]}

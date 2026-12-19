@@ -1,0 +1,158 @@
+//! 插件系统：plugins/<name>/plugin.json 声明触发词/LLM工具/定时任务。
+//! 命令在插件目录下 sh -c 执行，环境变量 PLUGIN_TEXT（原话）/PLUGIN_ARGS（工具参数JSON），
+//! stdout 即回复。每次调用重新扫描目录，装/改插件不用重启。
+use serde_json::{json, Value};
+use std::path::PathBuf;
+
+pub fn plugins_dir() -> PathBuf {
+    std::env::var("XIAODU_PLUGINS").map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("plugins"))
+}
+
+pub struct Plugin {
+    pub dir: PathBuf,
+    pub manifest: Value,
+}
+
+pub fn load() -> Vec<Plugin> {
+    let mut out = Vec::new();
+    let Ok(rd) = std::fs::read_dir(plugins_dir()) else { return out };
+    for e in rd.flatten() {
+        let dir = e.path();
+        let Ok(s) = std::fs::read_to_string(dir.join("plugin.json")) else { continue };
+        let Ok(m) = serde_json::from_str::<Value>(&s) else { continue };
+        if m["enabled"].as_bool() == Some(false) { continue; }
+        out.push(Plugin { dir, manifest: m });
+    }
+    out.sort_by_key(|p| p.manifest["name"].as_str().unwrap_or("").to_string());
+    out
+}
+
+fn run(p: &Plugin, command: &str, text: &str, args: &Value) -> String {
+    let out = std::process::Command::new("/bin/sh")
+        .arg("-c").arg(command)
+        .current_dir(&p.dir)
+        .env("PLUGIN_TEXT", text)
+        .env("PLUGIN_ARGS", args.to_string())
+        .output();
+    match out {
+        Ok(o) => {
+            let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if s.is_empty() && !o.status.success() {
+                format!("插件执行失败：{}", String::from_utf8_lossy(&o.stderr).trim())
+            } else { s }
+        }
+        Err(e) => format!("插件启动失败：{e}"),
+    }
+}
+
+/// 触发词拦截：命中返回回复（空串=已处理但不说话），未命中 None
+pub fn trigger(text: &str) -> Option<String> {
+    for p in load() {
+        if let Some(trigs) = p.manifest["triggers"].as_array() {
+            for t in trigs {
+                if let Some(m) = t["match"].as_str() {
+                    if !m.is_empty() && text.contains(m) {
+                        let cmd = t["command"].as_str().unwrap_or("");
+                        let out = if cmd.is_empty() { String::new() }
+                            else { run(&p, cmd, text, &json!({})) };
+                        if let Some(r) = t["reply"].as_str() {
+                            return Some(r.to_string());
+                        }
+                        return Some(out);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// 插件声明的 LLM 工具定义（名字加 plugin_ 前缀防冲突）
+pub fn tool_defs() -> Vec<Value> {
+    let mut out = Vec::new();
+    for p in load() {
+        if let Some(tools) = p.manifest["tools"].as_array() {
+            for t in tools {
+                let name = t["name"].as_str().unwrap_or("");
+                if name.is_empty() { continue; }
+                out.push(json!({
+                    "type": "function",
+                    "function": {
+                        "name": format!("plugin_{name}"),
+                        "description": t["description"].as_str().unwrap_or(""),
+                        "parameters": t.get("parameters").cloned()
+                            .unwrap_or_else(|| json!({"type":"object","properties":{}})),
+                    }
+                }));
+            }
+        }
+    }
+    out
+}
+
+pub fn run_tool(name: &str, args: &Value) -> Option<String> {
+    let short = name.strip_prefix("plugin_")?;
+    for p in load() {
+        if let Some(tools) = p.manifest["tools"].as_array() {
+            for t in tools {
+                if t["name"].as_str() == Some(short) {
+                    return Some(run(&p, t["command"].as_str().unwrap_or(""), "", args));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// 定时任务：time "HH:MM"，到点执行，speak=true 时播报 stdout
+pub fn schedules() -> Vec<(String, String, bool, Plugin)> {
+    let mut out = Vec::new();
+    for p in load() {
+        if let Some(ss) = p.manifest["schedules"].as_array() {
+            for s in ss {
+                if let (Some(time), Some(cmd)) = (s["time"].as_str(), s["command"].as_str()) {
+                    out.push((time.to_string(), cmd.to_string(),
+                              s["speak"].as_bool().unwrap_or(false),
+                              Plugin { dir: p.dir.clone(), manifest: p.manifest.clone() }));
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn run_schedule(p: &Plugin, command: &str) -> String {
+    run(p, command, "", &json!({}))
+}
+
+/// 控制台列表（含禁用）
+pub fn list_all() -> Value {
+    let mut out = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(plugins_dir()) {
+        for e in rd.flatten() {
+            let dir = e.path();
+            if let Ok(s) = std::fs::read_to_string(dir.join("plugin.json")) {
+                if let Ok(m) = serde_json::from_str::<Value>(&s) {
+                    out.push(json!({
+                        "dir": dir.file_name().unwrap_or_default().to_string_lossy(),
+                        "name": m["name"], "description": m["description"],
+                        "enabled": m["enabled"].as_bool().unwrap_or(true),
+                        "triggers": m["triggers"], "tools": m["tools"],
+                        "schedules": m["schedules"],
+                    }));
+                }
+            }
+        }
+    }
+    json!(out)
+}
+
+pub fn set_enabled(dir_name: &str, enabled: bool) -> bool {
+    if dir_name.contains('/') || dir_name.contains("..") { return false; }
+    let path = plugins_dir().join(dir_name).join("plugin.json");
+    let Ok(s) = std::fs::read_to_string(&path) else { return false };
+    let Ok(mut m) = serde_json::from_str::<Value>(&s) else { return false };
+    m["enabled"] = json!(enabled);
+    std::fs::write(&path, serde_json::to_string_pretty(&m).unwrap_or_default()).is_ok()
+}

@@ -8,6 +8,7 @@ mod memory_extract;
 mod config;
 mod llm;
 mod music;
+mod plugins;
 mod tools;
 
 use std::io::{BufRead, Write};
@@ -54,6 +55,28 @@ fn main() {
                 }
             });
         }
+        {
+            std::thread::spawn(move || {
+                let mut last = String::new();
+                loop {
+                    let now = chrono_now();
+                    let hm = format!("{:02}:{:02}", now.1, now.2);
+                    if last != hm {
+                        last = hm.clone();
+                        for (time, cmd, speak, plug) in plugins::schedules() {
+                            if time == hm {
+                                let out = plugins::run_schedule(&plug, &cmd);
+                                eprintln!("plugin schedule {time}: {out}");
+                                if speak && !out.is_empty() {
+                                    instruction::speak(&out);
+                                }
+                            }
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(20));
+                }
+            });
+        }
         instruction::monitor(|heard| {
             let text = &heard.text;
             eprintln!("heard: {text}");
@@ -71,11 +94,20 @@ fn main() {
                     done.clone()
                 }
                 None => {
+                    if let Some(r) = plugins::trigger(text) {
+                        eprintln!("plugin trigger");
+                        agent.last_model = "plugin".into();
+                        agent.last_tools = vec!["plugin".into()];
+                        agent.last_prompt_tokens = 0;
+                        agent.last_completion_tokens = 0;
+                        r
+                    } else {
                     let r = agent.reply(text);
                     if r.contains("[闭嘴]") {
                         eprintln!("llm chose silence");
                         String::new()
                     } else { r }
+                    }
                 }
             };
             eprintln!("reply: {reply}");

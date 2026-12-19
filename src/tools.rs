@@ -8,7 +8,7 @@ pub const CMD_TIMEOUT: Duration = Duration::from_secs(30);
 pub const CMD_OUTPUT_CAP: usize = 4000;
 
 pub fn tool_defs() -> Value {
-    json!([{
+    let mut defs = json!([{
         "type": "function",
         "function": {
             "name": "exec",
@@ -43,7 +43,11 @@ pub fn tool_defs() -> Value {
                 "required": ["enabled"]
             }
         }
-    }])
+    }]);
+    if let Some(a) = defs.as_array_mut() {
+        a.extend(crate::plugins::tool_defs());
+    }
+    defs
 }
 
 pub fn run_tool(name: &str, args: &Value) -> String {
@@ -55,7 +59,8 @@ pub fn run_tool(name: &str, args: &Value) -> String {
             if args["enabled"].as_bool().unwrap_or(false) {
                 "已开启单曲循环。".to_string()
             } else { "已关闭单曲循环。".to_string() } }
-        _ => "[未知工具]".to_string(),
+        _ => crate::plugins::run_tool(name, args)
+            .unwrap_or_else(|| "[未知工具]".to_string()),
     }
 }
 
