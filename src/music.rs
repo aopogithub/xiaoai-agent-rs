@@ -22,10 +22,10 @@ pub fn flush_pending() {
                 if !std::path::Path::new("/tmp/xiaodu_agent_tts").exists() { break; }
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
-            std::thread::sleep(std::time::Duration::from_millis(300));
+            std::thread::sleep(std::time::Duration::from_millis(100));
             let _ = Command::new("ubus").args(["call", "mediaplayer",
                 "player_play_operation", "{\"action\":\"stop\"}"]).output();
-            std::thread::sleep(std::time::Duration::from_millis(300));
+            std::thread::sleep(std::time::Duration::from_millis(100));
             eprintln!("flush_pending: play {}", play_url(&url));
             std::thread::sleep(std::time::Duration::from_millis(1500));
             if !status()["playing"].as_bool().unwrap_or(false) {

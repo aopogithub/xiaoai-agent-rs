@@ -98,6 +98,16 @@ impl Agent {
                 reply = msg["content"].as_str().unwrap_or("").trim().to_string();
                 break;
             }
+            // 点歌快通道：只调了 play_music 时不走第二轮 LLM，直接报歌名
+            if tool_calls.len() == 1
+                && tool_calls[0]["function"]["name"].as_str() == Some("play_music") {
+                let args: Value = tool_calls[0]["function"]["arguments"]
+                    .as_str().and_then(|s| serde_json::from_str(s).ok())
+                    .unwrap_or_else(|| json!({}));
+                self.last_tools.push("play_music".into());
+                reply = tools::run_tool("play_music", &args);
+                break;
+            }
             messages.push(json!({
                 "role": "assistant",
                 "content": msg["content"],
