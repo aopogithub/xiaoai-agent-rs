@@ -512,17 +512,20 @@ async function saveExceptions(){
 async function loadPlugins(){
   const r=await j("/api/plugins"); const el=document.getElementById("pluginList");
   if(!r.ok||!r.plugins.length){el.innerHTML='<div class="card"><p class="hint">暂无插件</p></div>';return;}
-  el.innerHTML=r.plugins.map(p=>{
+  el.innerHTML='<div class="plugin-grid">'+r.plugins.map(p=>{
     const trig=(p.triggers||[]).map(t=>t.match).join("、");
     const tools=(p.tools||[]).map(t=>t.name).join("、");
     const sch=(p.schedules||[]).map(t=>t.time).join("、");
-    return `<div class="card"><h3>${esc(p.name||p.dir)}</h3>
+    return `<div class="card plugin-card">
+      <div class="plugin-head"><h3>${esc(p.name||p.dir)}</h3>
+      <label class="switch"><input type="checkbox" ${p.enabled?"checked":""}
+        onchange="togglePlugin('${esc(p.dir)}',this.checked)"><span class="slider"></span></label></div>
       <p class="hint">${esc(p.description||"")}</p>
       ${trig?`<p class="hint">触发词：${esc(trig)}</p>`:""}
       ${tools?`<p class="hint">LLM 工具：${esc(tools)}</p>`:""}
       ${sch?`<p class="hint">定时：${esc(sch)}</p>`:""}
-      <button class="btn ${p.enabled?"":"ghost"}" onclick="togglePlugin('${esc(p.dir)}',${!p.enabled})">${p.enabled?"已启用（点击禁用）":"已禁用（点击启用）"}</button></div>`;
-  }).join("");
+    </div>`;
+  }).join("")+"</div>";
 }
 async function togglePlugin(dir,en){
   const r=await post("/api/plugins/toggle",{dir:dir,enabled:en});
