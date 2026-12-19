@@ -13,7 +13,7 @@ case "$1" in
     case "$PCMAC" in
       ""|aa:bb:cc:dd:ee:ff)
         ping -c1 -W1 "$PCIP" >/dev/null 2>&1
-        PCMAC=$(arp -n "$PCIP" 2>/dev/null | grep -oE "([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}" | head -1)
+        PCMAC=$(grep "^$PCIP " /proc/net/arp | awk "{print \$4}")
         [ -z "$PCMAC" ] && { echo "获取不到 MAC，请先开机或手动填写"; exit 1; }
         ;;
     esac
