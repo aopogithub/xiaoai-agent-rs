@@ -40,14 +40,8 @@ impl Agent {
         Agent { cfg, history: Vec::new(), memory, last_prompt_tokens: 0, last_completion_tokens: 0, last_model: String::new(), last_tools: Vec::new() }
     }
 
-    /// 记录原厂已处理的对话，供 LLM 上下文判断是否闭嘴
-    pub fn note_native(&mut self, user_text: &str) {
-        self.history.push(("user".into(), user_text.to_string()));
-        self.history.push(("assistant".into(), "[原厂已处理]".into()));
-        if self.history.len() > HISTORY_KEEP {
-            let excess = self.history.len() - HISTORY_KEEP;
-            self.history.drain(..excess);
-        }
+    /// 原厂轮次不进 LLM 历史，避免标记被模仿、也省上下文
+    pub fn note_native(&mut self, _user_text: &str) {
         self.last_prompt_tokens = 0;
         self.last_completion_tokens = 0;
         self.last_model.clear();
