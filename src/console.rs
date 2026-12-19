@@ -471,7 +471,7 @@ impl Console {
                 json_resp(json!({"ok": ok}))
             }
             (Method::Get, "/api/plugins") => {
-                json_resp(json!({"ok": true, "plugins": crate::plugins::list_all()}))
+                json_resp(json!({"ok": true, "plugins": crate::plugins::list_all(), "pages": crate::plugins::page_plugins()}))
             }
             (Method::Post, "/api/plugins/toggle") => {
                 let dir = body["dir"].as_str().unwrap_or("");
