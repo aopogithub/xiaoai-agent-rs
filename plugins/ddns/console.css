@@ -4,7 +4,10 @@
 [data-theme="dark"]{--bg-color:#0b0e14;--text-color:#e6edf3}
 body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif!important;
   background:var(--bg-color)!important;color:var(--text-color)!important}
-header{display:none!important}
+header{background:transparent!important}
+header .navbar{background:transparent!important;box-shadow:none!important;padding:4px 0!important}
+header .navbar-brand,header .theme-button,header .badge,header .lang-select,header .logout-button{display:none!important}
+#logsBtn{background:#1f6feb!important;border:0!important;color:#fff!important;border-radius:8px!important;padding:7px 16px!important}
 main{padding-top:18px}
 .portlet{background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;
   box-shadow:0 2px 10px rgba(0,0,0,.04);overflow:hidden}
