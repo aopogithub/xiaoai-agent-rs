@@ -340,6 +340,11 @@ pub fn start_service(dir_name: &str) {
         .open(dir.join("service.log"))
         .unwrap_or_else(|_| std::fs::File::create("/dev/null").unwrap());
     let mut c = Command::new("sh");
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        c.process_group(0);
+    }
     c.arg("-c").arg(format!("exec {cmd}")).current_dir(&dir);
     if let Some(obj) = get_config(dir_name).as_object() {
         for (k, v) in obj {
@@ -364,7 +369,7 @@ pub fn stop_service(dir_name: &str) {
         let pid = pid.trim();
         if !pid.is_empty() && pid.chars().all(|c| c.is_ascii_digit()) {
             let _ = Command::new("sh").arg("-c")
-                .arg(format!("kill {pid} 2>/dev/null; sleep 1; kill -9 {pid} 2>/dev/null"))
+                .arg(format!("kill -TERM -{pid} 2>/dev/null; kill {pid} 2>/dev/null; sleep 1; kill -KILL -{pid} 2>/dev/null; kill -9 {pid} 2>/dev/null"))
                 .status();
         }
         let _ = std::fs::remove_file(pid_path(dir_name));
