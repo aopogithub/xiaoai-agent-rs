@@ -392,3 +392,8 @@ td.time{white-space:nowrap;color:var(--mut)}
 .plugin-del:hover{color:#ff5c5c}
 
 .btn.danger{background:#e5484d;color:#fff}
+
+.plugin-page-head{display:flex;justify-content:space-between;align-items:center;padding-right:110px}
+.avail-row{display:flex;justify-content:space-between;align-items:center;gap:14px;
+  padding:12px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.08))}
+.avail-row p{margin:4px 0 0}

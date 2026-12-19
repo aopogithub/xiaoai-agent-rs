@@ -407,6 +407,19 @@ impl Console {
                 let dir = query.split("dir=").nth(1).unwrap_or("").split("&").next().unwrap_or("");
                 json_resp(json!({"ok": true, "readme": crate::plugins::readme(dir)}))
             }
+            (Method::Get, "/api/plugins/available") => {
+                match crate::plugins::available() {
+                    Ok(v) => json_resp(json!({"ok": true, "plugins": v})),
+                    Err(e) => json_resp(json!({"ok": false, "error": e})),
+                }
+            }
+            (Method::Post, "/api/plugins/install") => {
+                let dir = body["dir"].as_str().unwrap_or("");
+                match crate::plugins::install(dir) {
+                    Ok(()) => json_resp(json!({"ok": true})),
+                    Err(e) => json_resp(json!({"ok": false, "error": e})),
+                }
+            }
             (Method::Get, "/api/exceptions") => {
                 let lists = load_native(&self.config_path);
                 json_resp(json!({"exceptions": lists["exceptions"].as_array()

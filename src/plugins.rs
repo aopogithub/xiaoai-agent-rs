@@ -223,3 +223,77 @@ pub fn readme(dir_name: &str) -> String {
     }
     String::new()
 }
+
+const GITEE_API: &str =
+    "https://gitee.com/api/v5/repos/fanao/xiaoai-agent-rs/contents/plugins?ref=master";
+const GITEE_RAW: &str =
+    "https://gitee.com/fanao/xiaoai-agent-rs/raw/master/plugins";
+
+fn http_get(url: &str) -> Result<String, String> {
+    ureq::get(url).timeout(std::time::Duration::from_secs(20))
+        .call().map_err(|e| e.to_string())?
+        .into_string().map_err(|e| e.to_string())
+}
+
+/// Gitee 仓库 plugins/ 下可用插件列表
+pub fn available() -> Result<Value, String> {
+    let body = http_get(GITEE_API)?;
+    let items: Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+    let installed: Vec<String> = list_all().as_array().map(|a| a.iter()
+        .filter_map(|p| p["dir"].as_str().map(|s| s.to_string())).collect())
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    if let Some(arr) = items.as_array() {
+        for it in arr {
+            if it["type"].as_str() != Some("dir") { continue; }
+            let dir = it["name"].as_str().unwrap_or("").to_string();
+            let manifest: Value = http_get(&format!("{GITEE_RAW}/{dir}/plugin.json"))
+                .ok()
+                .and_then(|b| serde_json::from_str(&b).ok())
+                .unwrap_or_else(|| json!({}));
+            out.push(json!({
+                "dir": dir,
+                "name": manifest["name"], "description": manifest["description"],
+                "installed": installed.contains(&dir),
+            }));
+        }
+    }
+    Ok(json!(out))
+}
+
+/// 从 Gitee 安装插件到本地 plugins/<dir>/
+pub fn install(dir_name: &str) -> Result<(), String> {
+    if dir_name.contains('/') || dir_name.contains("..") || dir_name.is_empty() {
+        return Err("非法插件名".into());
+    }
+    let body = http_get(&format!(
+        "https://gitee.com/api/v5/repos/fanao/xiaoai-agent-rs/contents/plugins/{dir_name}?ref=master"))?;
+    let items: Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+    let dest = plugins_dir().join(dir_name);
+    std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
+    if let Some(arr) = items.as_array() {
+        for it in arr {
+            if it["type"].as_str() != Some("file") { continue; }
+            let name = it["name"].as_str().unwrap_or("");
+            if name.is_empty() || name.contains('/') { continue; }
+            let url = it["download_url"].as_str()
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| format!("{GITEE_RAW}/{dir_name}/{name}"));
+            let resp = ureq::get(&url).timeout(std::time::Duration::from_secs(60))
+                .call().map_err(|e| e.to_string())?;
+            let mut buf = Vec::new();
+            use std::io::Read;
+            resp.into_reader().take(20 * 1024 * 1024)
+                .read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            let path = dest.join(name);
+            std::fs::write(&path, &buf).map_err(|e| e.to_string())?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&path,
+                    std::fs::Permissions::from_mode(0o755));
+            }
+        }
+    }
+    Ok(())
+}

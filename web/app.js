@@ -590,3 +590,28 @@ async function openPluginReadme(dir,name){
   document.querySelector("#pluginModal .modal-actions").style.display="none";
   document.getElementById("pluginModal").style.display="flex";
 }
+
+async function openAvailablePlugins(){
+  document.getElementById("pluginModalTitle").textContent="添加插件";
+  document.getElementById("pluginModalFields").innerHTML='<p class="hint">加载中…</p>';
+  document.querySelector("#pluginModal .modal-actions").style.display="none";
+  document.getElementById("pluginModal").style.display="flex";
+  const r=await j("/api/plugins/available");
+  if(!r.ok){
+    document.getElementById("pluginModalFields").innerHTML=
+      '<p class="hint">拉取失败：'+esc(r.error||"")+"</p>"; return;
+  }
+  document.getElementById("pluginModalFields").innerHTML=
+    (r.plugins||[]).map(p=>`<div class="avail-row">
+      <div><b>${esc(p.name||p.dir)}</b>
+      <p class="hint">${esc(p.description||"")}</p></div>
+      <button class="btn" ${p.installed?"disabled":""}
+        onclick="installPlugin('${esc(p.dir)}')">${p.installed?"已安装":"安装"}</button>
+    </div>`).join("") || '<p class="hint">暂无可用插件</p>';
+}
+async function installPlugin(dir){
+  toast("安装中…");
+  const r=await post("/api/plugins/install",{dir:dir});
+  toast(r.ok?"安装完成":"安装失败："+(r.error||""));
+  if(r.ok){ closePluginConfig(); loadPlugins(); }
+}
