@@ -382,6 +382,13 @@ impl Console {
             (Method::Post, "/api/plugins/toggle") => {
                 let dir = body["dir"].as_str().unwrap_or("");
                 let en = body["enabled"].as_bool().unwrap_or(true);
+                if en {
+                    let missing = crate::plugins::missing_required(dir);
+                    if !missing.is_empty() {
+                        return json_resp(json!({"ok": false,
+                            "error": format!("请先配置：{}", missing.join("、"))}));
+                    }
+                }
                 json_resp(json!({"ok": crate::plugins::set_enabled(dir, en)}))
             }
             (Method::Get, "/api/plugins/config") => {

@@ -530,7 +530,7 @@ async function loadPlugins(){
 }
 async function togglePlugin(dir,en){
   const r=await post("/api/plugins/toggle",{dir:dir,enabled:en});
-  toast(r.ok?(en?"插件已启用":"插件已禁用"):"操作失败"); loadPlugins();
+  toast(r.ok?(en?"插件已启用":"插件已禁用"):(r.error||"操作失败")); loadPlugins();
 }
 
 let pluginCfgDir="", pluginCfgFields=[];
@@ -542,7 +542,7 @@ async function openPluginConfig(dir){
   const vals=cur.config||{};
   document.getElementById("pluginModalTitle").textContent=(p.name||dir)+" 配置";
   document.getElementById("pluginModalFields").innerHTML=pluginCfgFields.map(f=>
-    `<label class="cfg-label">${esc(f.label||f.key)}
+    `<label class="cfg-label">${esc(f.label||f.key)}${f.required?" *":""}
      <input class="cfg-input" id="cfg-${esc(f.key)}" type="${f.type==="password"?"password":"text"}"
        value="${esc(vals[f.key]||"")}"></label>`).join("");
   document.getElementById("pluginModal").style.display="flex";

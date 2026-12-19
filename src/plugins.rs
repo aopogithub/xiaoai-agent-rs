@@ -159,6 +159,26 @@ pub fn list_all() -> Value {
     json!(out)
 }
 
+/// 开启前检查必填配置，返回缺失字段的 label 列表
+pub fn missing_required(dir_name: &str) -> Vec<String> {
+    let mut missing = Vec::new();
+    let Ok(ms) = std::fs::read_to_string(
+        plugins_dir().join(dir_name).join("plugin.json")) else { return missing };
+    let Ok(m) = serde_json::from_str::<Value>(&ms) else { return missing };
+    let cfg = get_config(dir_name);
+    if let Some(fields) = m["config"].as_array() {
+        for f in fields {
+            if f["required"].as_bool() == Some(true) {
+                let key = f["key"].as_str().unwrap_or("");
+                if cfg[key].as_str().unwrap_or("").trim().is_empty() {
+                    missing.push(f["label"].as_str().unwrap_or(key).to_string());
+                }
+            }
+        }
+    }
+    missing
+}
+
 pub fn set_enabled(dir_name: &str, enabled: bool) -> bool {
     if dir_name.contains('/') || dir_name.contains("..") { return false; }
     let path = plugins_dir().join(dir_name).join("plugin.json");

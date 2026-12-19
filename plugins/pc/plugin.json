@@ -17,7 +17,8 @@
  "config": [
   {
    "key": "pc_ip",
-   "label": "电脑 IP"
+   "label": "电脑 IP",
+   "required": true
   },
   {
    "key": "pc_mac",
@@ -25,12 +26,14 @@
   },
   {
    "key": "pc_user",
-   "label": "Windows 用户名"
+   "label": "Windows 用户名",
+   "required": true
   },
   {
    "key": "pc_pass",
    "label": "Windows 密码",
-   "type": "password"
+   "type": "password",
+   "required": true
   }
  ]
 }
