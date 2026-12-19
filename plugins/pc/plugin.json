@@ -21,7 +21,7 @@
   },
   {
    "key": "pc_mac",
-   "label": "电脑 MAC"
+   "label": "电脑 MAC（留空自动获取）"
   },
   {
    "key": "pc_user",
