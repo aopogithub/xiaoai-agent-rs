@@ -8,9 +8,9 @@
 
 ## 控制台
 
-![总览](docs/console-overview.png)
+![总览](docs/console-overview-v2.png)
 
-![设置](docs/console-settings.png)
+![设置](docs/console-settings-v2.png)
 
 ## 安装
 
