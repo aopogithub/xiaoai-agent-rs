@@ -1,0 +1,24 @@
+#!/bin/sh
+# pc.sh start|stop — WOL 唤醒 / SSH 关机 Windows
+# 依赖同目录 wol、dbclient（新版 Dropbear 客户端，音箱自带太老）
+PCIP="192.168.101.16"
+PCMAC="aa:bb:cc:dd:ee:ff"
+PC_USER="yourname"
+PC_PASS="yourpassword"
+cd "$(dirname "$0")"
+
+case "$1" in
+  start)
+    ./wol "$PCMAC" 192.168.101.255 9
+    echo "已发送唤醒包到 $PCMAC"
+    ;;
+  stop)
+    HOME=/data DROPBEAR_PASSWORD="$PC_PASS" ./dbclient -y -T \
+      "$PC_USER@$PCIP" "shutdown /s /f /t 0"
+    echo "已发送关机指令到 $PCIP"
+    ;;
+  *)
+    echo "用法: pc.sh start|stop"
+    exit 1
+    ;;
+esac
