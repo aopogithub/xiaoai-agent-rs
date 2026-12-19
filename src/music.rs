@@ -18,7 +18,7 @@ pub fn flush_pending() {
         std::thread::spawn(move || {
             // 只等回复 TTS 念完（标记文件消失），不等原厂播放结束；
             // 原厂正在放有声/音乐时也要打断切到点播
-            for _ in 0..150 {
+            for _ in 0..40 {
                 if !std::path::Path::new("/tmp/xiaodu_agent_tts").exists() { break; }
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
