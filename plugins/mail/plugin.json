@@ -10,27 +10,69 @@
   "tools": [
     {
       "name": "mail_send",
-      "description": "发送邮件。用户说给某人发邮件时调用，to 填联系人名字或邮箱，subject 主题，body 正文（口语转书面）",
+      "description": "发送邮件。用户以任何说法要求发邮件时调用，如「给张三发邮件说…」「发邮件给张三，内容是…」「帮我发个邮件给…」。to 填联系人名字或邮箱，subject 按内容拟主题，body 正文（口语转书面）",
       "command": "./mailx send",
       "parameters": {
         "type": "object",
         "properties": {
-          "to": {"type": "string", "description": "联系人名字或邮箱地址"},
-          "subject": {"type": "string", "description": "邮件主题"},
-          "body": {"type": "string", "description": "邮件正文"}
+          "to": {
+            "type": "string",
+            "description": "联系人名字或邮箱地址"
+          },
+          "subject": {
+            "type": "string",
+            "description": "邮件主题"
+          },
+          "body": {
+            "type": "string",
+            "description": "邮件正文"
+          }
         },
-        "required": ["to", "body"]
+        "required": [
+          "to",
+          "body"
+        ]
       }
     }
   ],
   "config": [
-    {"key": "email", "label": "邮箱地址", "required": true},
-    {"key": "password", "label": "邮箱密码/授权码", "type": "password", "required": true},
-    {"key": "imap_host", "label": "IMAP 服务器（默认 imap.qq.com）"},
-    {"key": "imap_port", "label": "IMAP 端口（默认 993）"},
-    {"key": "smtp_host", "label": "SMTP 服务器（默认 smtp.qq.com）"},
-    {"key": "smtp_port", "label": "SMTP 端口（默认 465）"},
-    {"key": "receive_enabled", "label": "收取新邮件并播报", "type": "bool"},
-    {"key": "contacts", "label": "联系人列表（每行：名字 邮箱）", "type": "textarea", "placeholder": "张三 zhangsan@qq.com"}
+    {
+      "key": "email",
+      "label": "邮箱地址",
+      "required": true
+    },
+    {
+      "key": "password",
+      "label": "邮箱密码/授权码",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "imap_host",
+      "label": "IMAP 服务器（默认 imap.qq.com）"
+    },
+    {
+      "key": "imap_port",
+      "label": "IMAP 端口（默认 993）"
+    },
+    {
+      "key": "smtp_host",
+      "label": "SMTP 服务器（默认 smtp.qq.com）"
+    },
+    {
+      "key": "smtp_port",
+      "label": "SMTP 端口（默认 465）"
+    },
+    {
+      "key": "receive_enabled",
+      "label": "收取新邮件并播报",
+      "type": "bool"
+    },
+    {
+      "key": "contacts",
+      "label": "联系人列表（每行：名字 邮箱）",
+      "type": "textarea",
+      "placeholder": "张三 zhangsan@qq.com"
+    }
   ]
 }
