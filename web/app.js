@@ -649,3 +649,7 @@ async function renderPluginPages(){
 renderPluginPages();
 
 function reloadPluginFrame(){const f=document.getElementById('pluginPageFrame');if(f&&f.src&&document.getElementById('page-plugin-page').classList.contains('active')){const u=new URL(f.src);u.searchParams.set('_theme',document.documentElement.dataset.theme||'dark');f.src=u.toString();}}
+
+// 插件页 iframe 高度自适应，滚动交给外层页面
+function fitPluginFrame(){const f=document.getElementById('pluginPageFrame');try{const h=f.contentDocument.documentElement.scrollHeight;if(h>200)f.style.height=h+'px';}catch(e){}}
+document.getElementById('pluginPageFrame').addEventListener('load',()=>{fitPluginFrame();setTimeout(fitPluginFrame,600);setTimeout(fitPluginFrame,1500);});

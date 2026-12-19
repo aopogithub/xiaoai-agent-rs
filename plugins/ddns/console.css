@@ -33,3 +33,4 @@ body{background:transparent!important}
 main{padding-top:4px}
 .col-md-6.offset-md-3{flex:0 0 100%!important;max-width:100%!important;margin-left:0!important}
 .row{margin-left:0!important;margin-right:0!important}
+select.form-control{height:auto!important;line-height:1.5!important;padding-top:6px!important;padding-bottom:6px!important}
