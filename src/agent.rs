@@ -42,10 +42,6 @@ impl Agent {
 
     /// 记录原厂已处理的对话，供 LLM 上下文判断是否闭嘴
     pub fn note_native(&mut self, user_text: &str) {
-                    break;
-                }
-            }
-        }
         self.history.push(("user".into(), user_text.to_string()));
         self.history.push(("assistant".into(), "[原厂已处理]".into()));
         if self.history.len() > HISTORY_KEEP {
@@ -135,6 +131,10 @@ impl Agent {
                         crate::music::play_music_defer(query, true);
                         self.last_tools.push("play_music".into());
                     }
+                    break;
+                }
+            }
+        }
         self.history.push(("user".into(), user_text.to_string()));
         self.history.push(("assistant".into(), reply.clone()));
         if self.history.len() > HISTORY_KEEP {
