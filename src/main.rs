@@ -138,6 +138,7 @@ fn main() {
             record_history(&history_path, text, &reply, t0.elapsed().as_secs_f64(), agent.last_prompt_tokens, agent.last_completion_tokens, &agent.last_model, &agent.last_tools);
             if !reply.is_empty() {
                 if !reply.is_empty() {
+                music::stop_native_if_pending();
                 instruction::speak(&reply);
                 music::flush_pending();
             }

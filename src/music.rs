@@ -13,6 +13,14 @@ pub static PENDING: Mutex<Option<String>> = Mutex::new(None);
 /// 暂停时冻结的进度（秒）
 pub static FROZEN: Mutex<Option<u64>> = Mutex::new(None);
 
+/// 点播前先停原厂播放，TTS 才不会和原厂内容叠着、标记也能正常删
+pub fn stop_native_if_pending() {
+    if PENDING.lock().unwrap().is_some() {
+        let _ = Command::new("ubus").args(["call", "mediaplayer",
+            "player_play_operation", "{\"action\":\"stop\"}"]).output();
+    }
+}
+
 pub fn flush_pending() {
     if let Some(url) = PENDING.lock().unwrap().take() {
         std::thread::spawn(move || {
