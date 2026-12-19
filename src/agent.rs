@@ -42,17 +42,6 @@ impl Agent {
 
     /// 记录原厂已处理的对话，供 LLM 上下文判断是否闭嘴
     pub fn note_native(&mut self, user_text: &str) {
-        // 点播兜底：LLM 只口头说播放没调工具时，强制真播放
-        if !self.last_tools.iter().any(|t| t == "play_music") {
-            let q = user_text.trim();
-            for pre in ["播放", "放一下", "放首", "来首", "来一首", "我想听", "听一下"] {
-                if let Some(rest) = q.strip_prefix(pre) {
-                    let query = rest.trim().trim_matches('《').trim_matches('》').trim();
-                    if !query.is_empty() && query.chars().count() <= 30 {
-                        eprintln!("[guard] 点播兜底 play_music: {query}");
-                        crate::music::play_music_defer(query, true);
-                        self.last_tools.push("play_music".into());
-                    }
                     break;
                 }
             }
@@ -135,6 +124,17 @@ impl Agent {
             reply = "操作步骤太多，我先停一下，你再说具体一点。".into();
         }
 
+        // 点播兜底：LLM 只口头说播放没调工具时，强制真播放
+        if !self.last_tools.iter().any(|t| t == "play_music") {
+            let q = user_text.trim();
+            for pre in ["播放", "放一下", "放首", "来首", "来一首", "我想听", "听一下"] {
+                if let Some(rest) = q.strip_prefix(pre) {
+                    let query = rest.trim().trim_matches('《').trim_matches('》').trim();
+                    if !query.is_empty() && query.chars().count() <= 30 {
+                        eprintln!("[guard] 点播兜底 play_music: {query}");
+                        crate::music::play_music_defer(query, true);
+                        self.last_tools.push("play_music".into());
+                    }
         self.history.push(("user".into(), user_text.to_string()));
         self.history.push(("assistant".into(), reply.clone()));
         if self.history.len() > HISTORY_KEEP {
