@@ -31,8 +31,11 @@ spk '[ -f /data/xiaoai-agent/config.json ] || cat > /data/xiaoai-agent/config.js
 JSON
 spk "chmod 600 /data/xiaoai-agent/config.json; touch /data/xiaoai-agent/memory.md /data/xiaoai-agent/history.jsonl"
 spk '[ -f /data/xiaoai-agent/native.json ] || cat > /data/xiaoai-agent/native.json' < native.example.json
-spk "mkdir -p /data/tools"
-[ -f speaker/tools/wol ] && send /data/tools/wol 755 < speaker/tools/wol || true
+spk "mkdir -p /data/xiaoai-agent/plugins/pc"
+[ -f plugins/pc/wol ] && send /data/xiaoai-agent/plugins/pc/wol 755 < plugins/pc/wol || true
+spk '[ -f /data/xiaoai-agent/plugins/pc/plugin.json ] || cat > /data/xiaoai-agent/plugins/pc/plugin.json' < plugins/pc/plugin.json
+spk '[ -f /data/xiaoai-agent/plugins/pc/pc.sh ] || cat > /data/xiaoai-agent/plugins/pc/pc.sh' < plugins/pc/pc.sh
+spk "chmod 700 /data/xiaoai-agent/plugins/pc/pc.sh"
 
 echo "== 开机自启 =="
 spk "[ -f /data/init.sh.orig ] || cp /data/init.sh /data/init.sh.orig 2>/dev/null; true"
