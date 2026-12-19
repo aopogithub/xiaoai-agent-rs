@@ -210,7 +210,7 @@
 </div>
 <div id="toast"></div>
 <script src="/app.js"></script>
-<div id="pluginModal" class="modal" style="display:none">
+<div id="pluginModal" class="modal" style="display:none" onclick="if(event.target===this)closePluginConfig()">
   <div class="modal-box">
     <h3 id="pluginModalTitle">插件配置</h3>
     <div id="pluginModalFields"></div>

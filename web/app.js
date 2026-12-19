@@ -519,13 +519,15 @@ async function loadPlugins(){
     const meta=[trig?"触发词："+trig:"",tools?"LLM 工具："+tools:"",sch?"定时："+sch:""]
       .filter(Boolean).join(" · ");
     return `<div class="plugin-card">
-      <div class="plugin-head"><h3>${esc(p.name||p.dir)}</h3></div>
+      <div class="plugin-head"><h3>${esc(p.name||p.dir)}</h3>
+      <button class="plugin-foot-btn" onclick="openPluginReadme('${esc(p.dir)}','${esc(p.name||p.dir)}')">说明</button></div>
       <p class="plugin-desc">${esc(p.description||"")}</p>
       ${meta?`<p class="plugin-meta">${esc(meta)}</p>`:""}
       <div class="plugin-foot">
         ${(p.config&&p.config.length)?`<button class="plugin-foot-btn" onclick="openPluginConfig('${esc(p.dir)}')">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          配置</button>`:"<span></span>"}
+          配置</button>`:""}
+        <button class="plugin-foot-btn plugin-del" onclick="deletePlugin('${esc(p.dir)}','${esc(p.name||p.dir)}')">删除</button>
         <label class="switch"><input type="checkbox" ${p.enabled?"checked":""}
           onchange="togglePlugin('${esc(p.dir)}',this.checked)"><span class="slider"></span></label>
       </div>
@@ -549,6 +551,7 @@ async function openPluginConfig(dir){
     `<label class="cfg-label">${esc(f.label||f.key)}${f.required?" *":""}
      <input class="cfg-input" id="cfg-${esc(f.key)}" type="${f.type==="password"?"password":"text"}"
        value="${esc(vals[f.key]||"")}"></label>`).join("");
+  document.querySelector("#pluginModal .modal-actions").style.display="flex";
   document.getElementById("pluginModal").style.display="flex";
 }
 function closePluginConfig(){document.getElementById("pluginModal").style.display="none";}
@@ -557,4 +560,18 @@ async function savePluginConfig(){
   for(const f of pluginCfgFields) config[f.key]=document.getElementById("cfg-"+f.key).value;
   const r=await post("/api/plugins/config",{dir:pluginCfgDir,config:config});
   toast(r.ok?"配置已保存":"保存失败"); if(r.ok) closePluginConfig();
+}
+
+async function deletePlugin(dir,name){
+  if(!confirm("确定删除插件「"+name+"」？目录和配置都会删掉。")) return;
+  const r=await post("/api/plugins/delete",{dir:dir});
+  toast(r.ok?"插件已删除":"删除失败"); loadPlugins();
+}
+async function openPluginReadme(dir,name){
+  const r=await j("/api/plugins/readme?dir="+encodeURIComponent(dir));
+  document.getElementById("pluginModalTitle").textContent=name+" 使用说明";
+  document.getElementById("pluginModalFields").innerHTML=
+    '<pre class="plugin-readme">'+esc(r.readme||"暂无说明")+"</pre>";
+  document.querySelector("#pluginModal .modal-actions").style.display="none";
+  document.getElementById("pluginModal").style.display="flex";
 }

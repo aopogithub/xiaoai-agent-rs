@@ -399,6 +399,14 @@ impl Console {
                 let dir = body["dir"].as_str().unwrap_or("");
                 json_resp(json!({"ok": crate::plugins::set_config(dir, &body["config"])}))
             }
+            (Method::Post, "/api/plugins/delete") => {
+                let dir = body["dir"].as_str().unwrap_or("");
+                json_resp(json!({"ok": crate::plugins::delete(dir)}))
+            }
+            (Method::Get, "/api/plugins/readme") => {
+                let dir = query.split("dir=").nth(1).unwrap_or("").split("&").next().unwrap_or("");
+                json_resp(json!({"ok": true, "readme": crate::plugins::readme(dir)}))
+            }
             (Method::Get, "/api/exceptions") => {
                 let lists = load_native(&self.config_path);
                 json_resp(json!({"exceptions": lists["exceptions"].as_array()

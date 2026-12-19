@@ -201,3 +201,25 @@ pub fn set_config(dir_name: &str, values: &Value) -> bool {
     let path = plugins_dir().join(dir_name).join("config.json");
     std::fs::write(&path, serde_json::to_string_pretty(values).unwrap_or_default()).is_ok()
 }
+
+pub fn delete(dir_name: &str) -> bool {
+    if dir_name.contains('/') || dir_name.contains("..") || dir_name.is_empty() {
+        return false;
+    }
+    std::fs::remove_dir_all(plugins_dir().join(dir_name)).is_ok()
+}
+
+/// 使用说明：优先 README.md，其次 manifest 的 readme 字段
+pub fn readme(dir_name: &str) -> String {
+    if dir_name.contains('/') || dir_name.contains("..") { return String::new(); }
+    let dir = plugins_dir().join(dir_name);
+    if let Ok(s) = std::fs::read_to_string(dir.join("README.md")) {
+        return s;
+    }
+    if let Ok(s) = std::fs::read_to_string(dir.join("plugin.json")) {
+        if let Ok(m) = serde_json::from_str::<Value>(&s) {
+            return m["readme"].as_str().unwrap_or("").to_string();
+        }
+    }
+    String::new()
+}
