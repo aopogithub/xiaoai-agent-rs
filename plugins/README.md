@@ -72,3 +72,28 @@ manifest 加 `service` 字段：
 - 示例见 `plugins/ddns`（ddns-go）
 
 -  须为单条前台命令（如 ），不要写脚本再拉子进程、管道或自守护 fork；框架以独立进程组启动，禁用/删除时整组 kill。
+
+## 会话型插件（session）
+
+轮次型交互（游戏、问答）用会话扩展点：plugin.json 里声明 `session` 对象即为会话型插件。
+
+```json
+{
+  "name": "成语接龙",
+  "description": "说成语接龙开始游戏",
+  "enabled": false,
+  "session": {
+    "trigger": "成语接龙",
+    "timeout_secs": 10,
+    "exit_words": ["退出", "不玩了"],
+    "exit_reply": "好的，游戏结束。",
+    "prompt": "玩成语接龙。上一句是「{last}」，用户说「{text}」。接一个成语，只回复成语加简短邀接话。"
+  }
+}
+```
+
+- `trigger`：触发词，命中进入会话；之后每句都路由给插件，不走原厂放行和主 LLM。
+- `prompt`：精简提示词模板，`{text}` 是用户这句，`{last}` 是插件上一句回复。框架直调模型，不带工具、聊天记录和长期记忆。
+- `command`：可选，代替 prompt。命令在插件目录执行，`PLUGIN_TEXT` 是用户这句，`PLUGIN_ARGS` 是 `{"last": "上一句回复"}`，stdout 即回复。
+- 回复后自动静默唤醒续听；`timeout_secs` 秒没作答自动结束并播 `exit_reply`；命中 `exit_words` 立即结束播 `exit_reply`。
+- 超时可在插件配置里声明 `timeout_secs` 字段覆盖 manifest 值。
