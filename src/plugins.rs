@@ -458,6 +458,7 @@ pub fn session_handle(cfg: &crate::config::Config, text: &str) -> Option<String>
             let reply = sess.manifest["session"]["exit_reply"].as_str()
                 .unwrap_or("好的，游戏结束。").to_string();
             *guard = None;
+            end_native_session();
             return Some(reply);
         }
         sess.last_activity = std::time::Instant::now();
@@ -481,6 +482,7 @@ pub fn session_handle(cfg: &crate::config::Config, text: &str) -> Option<String>
                 sess.last_reply = reply.clone();
                 sess.last_activity = std::time::Instant::now();
                 *guard = Some(sess);
+                end_native_session();
                 *crate::tools::CONTINUE_LISTEN.lock().unwrap() = true;
                 return Some(reply);
             }
@@ -500,6 +502,7 @@ pub fn session_timeout() -> Option<String> {
             .or_else(|| sess.manifest["session"]["exit_reply"].as_str())
             .unwrap_or("好的，游戏结束。").to_string();
         *guard = None;
+        end_native_session();
         return Some(reply);
     }
     None
@@ -516,4 +519,11 @@ pub fn session_touch() {
     if let Some(sess) = SESSION.lock().unwrap().as_mut() {
         sess.last_activity = std::time::Instant::now();
     }
+}
+
+/// 结束原厂云端会话（防原厂技能在后台继续跑，如原厂成语接龙）
+pub fn end_native_session() {
+    let _ = Command::new("ubus")
+        .args(["call", "pnshelper", "event_notify", "{\"src\":3,\"event\":6}"])
+        .output();
 }
