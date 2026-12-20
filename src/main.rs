@@ -156,7 +156,8 @@ fn main() {
                 }
             };
             eprintln!("reply: {reply}");
-            record_history(&history_path, text, &reply, t0.elapsed().as_secs_f64(), agent.last_prompt_tokens, agent.last_completion_tokens, &agent.last_model, &agent.last_tools);
+            // 会话插件对话不进历史
+            if agent.last_tools != vec!["session".to_string()] { record_history(&history_path, text, &reply, t0.elapsed().as_secs_f64(), agent.last_prompt_tokens, agent.last_completion_tokens, &agent.last_model, &agent.last_tools); }
             if reply.is_empty() { music::resume_after_wake(); }
             if !reply.is_empty() {
                 if !reply.is_empty() {
