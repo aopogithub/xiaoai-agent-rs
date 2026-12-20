@@ -492,7 +492,8 @@ pub fn session_timeout() -> Option<String> {
     let timeout = config_timeout(&sess.dir)
         .unwrap_or_else(|| sess.manifest["session"]["timeout_secs"].as_u64().unwrap_or(10));
     if sess.last_activity.elapsed().as_secs() >= timeout {
-        let reply = sess.manifest["session"]["exit_reply"].as_str()
+        let reply = sess.manifest["session"]["timeout_reply"].as_str()
+            .or_else(|| sess.manifest["session"]["exit_reply"].as_str())
             .unwrap_or("好的，游戏结束。").to_string();
         *guard = None;
         return Some(reply);
