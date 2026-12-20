@@ -489,7 +489,8 @@ pub fn session_handle(cfg: &crate::config::Config, text: &str) -> Option<String>
 pub fn session_timeout() -> Option<String> {
     let mut guard = SESSION.lock().unwrap();
     let sess = guard.as_ref()?;
-    let timeout = sess.manifest["session"]["timeout_secs"].as_u64().unwrap_or(10);
+    let timeout = config_timeout(&sess.dir)
+        .unwrap_or_else(|| sess.manifest["session"]["timeout_secs"].as_u64().unwrap_or(10));
     if sess.last_activity.elapsed().as_secs() >= timeout {
         let reply = sess.manifest["session"]["exit_reply"].as_str()
             .unwrap_or("好的，游戏结束。").to_string();
@@ -497,4 +498,10 @@ pub fn session_timeout() -> Option<String> {
         return Some(reply);
     }
     None
+}
+
+fn config_timeout(dir: &Path) -> Option<u64> {
+    let cs = std::fs::read_to_string(dir.join("config.json")).ok()?;
+    let cv: Value = serde_json::from_str(&cs).ok()?;
+    cv["timeout_secs"].as_str()?.trim().parse().ok()
 }
