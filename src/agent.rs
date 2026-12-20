@@ -59,7 +59,7 @@ impl Agent {
             .unwrap_or_else(|| SYSTEM_PROMPT.to_string());
         system.push_str("
 闹钟、提醒、家电控制由原厂执行，你只确认，不要用 exec 自己实现。");
-        system.push_str("\n主人说讲个故事/讲一下某故事时自己编讲，不要用 play_music；说播放/放才用 play_music。");
+        system.push_str("\n主人说讲个故事/讲一下某故事时自己编讲，不要用 play_music；说播放/放才用 play_music。你向主人提问、玩接龙等轮到主人说话时，必须调用 continue_listen 工具续听。");
         if !self.memory.is_empty() {
             system.push_str("\n你记住的关于主人的事：\n");
             system.push_str(&self.memory);
