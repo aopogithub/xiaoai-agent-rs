@@ -4,6 +4,7 @@ use std::io::Read;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+pub static CONTINUE_LISTEN: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
 pub const CMD_TIMEOUT: Duration = Duration::from_secs(30);
 pub const CMD_OUTPUT_CAP: usize = 4000;
 
@@ -43,6 +44,13 @@ pub fn tool_defs() -> Value {
                 "required": ["enabled"]
             }
         }
+    }, {
+        "type": "function",
+        "function": {
+            "name": "continue_listen",
+            "description": "回复后继续听用户说话（免唤醒续听）。当你向用户提问、需要用户补充信息或确认时调用；不需要用户回应时不要调用。",
+            "parameters": {"type": "object", "properties": {}}
+        }
     }]);
     if let Some(a) = defs.as_array_mut() {
         a.extend(crate::plugins::tool_defs());
@@ -59,6 +67,7 @@ pub fn run_tool(name: &str, args: &Value) -> String {
             if args["enabled"].as_bool().unwrap_or(false) {
                 "已开启单曲循环。".to_string()
             } else { "已关闭单曲循环。".to_string() } }
+        "continue_listen" => { *CONTINUE_LISTEN.lock().unwrap() = true; "已安排续听。".to_string() }
         _ => crate::plugins::run_tool(name, args)
             .unwrap_or_else(|| "[未知工具]".to_string()),
     }

@@ -150,6 +150,19 @@ fn main() {
                 instruction::speak(&reply);
                 music::flush_pending();
                 music::resume_after_wake();
+                if *tools::CONTINUE_LISTEN.lock().unwrap() {
+                    *tools::CONTINUE_LISTEN.lock().unwrap() = false;
+                    std::thread::spawn(|| {
+                        for _ in 0..80 {
+                            if !std::path::Path::new("/tmp/xiaodu_agent_tts").exists() { break; }
+                            std::thread::sleep(std::time::Duration::from_millis(100));
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(300));
+                        let _ = std::process::Command::new("ubus")
+                            .args(["call", "pnshelper", "event_notify", "{\"src\":1,\"event\":0}"])
+                            .output();
+                    });
+                }
             }
             }
         });
