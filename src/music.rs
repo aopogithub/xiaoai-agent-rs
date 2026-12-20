@@ -220,6 +220,8 @@ pub fn status() -> Value {
     }
 }
 
+pub fn local_active() -> bool { CURRENT.lock().unwrap().is_some() }
+
 pub fn control(action: &str) {
     match action {
         "pause" => { let _ = Command::new("ubus").args(["call","mediaplayer",

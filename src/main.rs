@@ -111,6 +111,13 @@ fn main() {
                 eprintln!("agent disabled, native xiaoai");
                 return;
             }
+            if music::local_active() && ["暂停", "继续播放", "停止播放", "停了吧", "继续放"].iter().any(|w| text.contains(w)) {
+                eprintln!("local control: {text}");
+                if text.contains("暂停") { music::control("pause"); }
+                else if text.contains("继续") { music::control("resume"); }
+                else { music::control("stop"); }
+                return;
+            }
             let reply = match &heard.native_done {
                 Some(done) => {
                     eprintln!("native pass, agent silent");
