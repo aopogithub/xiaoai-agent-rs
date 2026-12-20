@@ -474,6 +474,10 @@ pub fn session_handle(cfg: &crate::config::Config, text: &str) -> Option<String>
                 let mut sess = Session { dir: p.dir.clone(), manifest: p.manifest.clone(),
                     last_reply: String::new(), last_activity: std::time::Instant::now() };
                 let reply = session_reply(cfg, &sess, text);
+                let reply = match s["start_reply"].as_str() {
+                    Some(start) if !start.is_empty() => format!("{start}{reply}"),
+                    _ => reply,
+                };
                 sess.last_reply = reply.clone();
                 sess.last_activity = std::time::Instant::now();
                 *guard = Some(sess);
