@@ -12,6 +12,7 @@ pub static LOOP: Mutex<bool> = Mutex::new(false);
 pub static PENDING: Mutex<Option<String>> = Mutex::new(None);
 /// 暂停时冻结的进度（秒）
 pub static FROZEN: Mutex<Option<u64>> = Mutex::new(None);
+pub static USER_PAUSED: Mutex<bool> = Mutex::new(false);
 
 /// 点播前先停原厂播放，TTS 才不会和原厂内容叠着、标记也能正常删
 pub fn stop_native_if_pending() {
@@ -222,11 +223,28 @@ pub fn status() -> Value {
 
 pub fn local_active() -> bool { CURRENT.lock().unwrap().is_some() }
 
+/// 唤醒会停掉本地播放；对话结束且用户没主动暂停时，从冻结进度恢复
+pub fn resume_after_wake() {
+    if !local_active() || *USER_PAUSED.lock().unwrap() { return; }
+    if status()["playing"].as_bool().unwrap_or(false) { return; }
+    let elapsed = status()["elapsed"].as_u64().unwrap_or(0);
+    std::thread::spawn(move || {
+        for _ in 0..60 {
+            if !std::path::Path::new("/tmp/xiaodu_agent_tts").exists() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        if *USER_PAUSED.lock().unwrap() { return; }
+        eprintln!("resume_after_wake at {elapsed}");
+        seek(elapsed);
+    });
+}
+
 pub fn control(action: &str) {
     match action {
-        "pause" => { let _ = Command::new("ubus").args(["call","mediaplayer",
+        "pause" => { *USER_PAUSED.lock().unwrap() = true; let _ = Command::new("ubus").args(["call","mediaplayer",
             "player_play_operation", "{\"action\":\"pause\"}"]).output(); }
-        "resume" => { let _ = Command::new("ubus").args(["call","mediaplayer",
+        "resume" => { *USER_PAUSED.lock().unwrap() = false; let _ = Command::new("ubus").args(["call","mediaplayer",
             "player_play_operation", "{\"action\":\"play\"}"]).output(); }
         "stop" => {
             let _ = Command::new("ubus").args(["call","mediaplayer",
