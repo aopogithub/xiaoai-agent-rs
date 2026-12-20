@@ -26,6 +26,9 @@
     不执行真实 ubus 调用，直接返回成功，并在日志中记为 `suppress obj=...`。
   - 不在用户对话记录里的内部 `dialog_id`（包括 agent 重新发起的指令）放行，
     调用真实 `ubus_invoke_fd`，日志记为 `invoke obj=...`。
+- `ubus_invoke_fd` 日志在 `method` 后、`msg` 前输出 `dialog=<id>` 和
+  `reason=<user_dialog|internal|allow_dialog|missing_dialog|observe|other>`，
+  避免长 `msg` 截断导致看不到关键判断依据。
 - 非观测模式下同时吞掉 `mico_aivs_lab` 对 `/tmp/tts/` 下流式 FIFO 的
   `write` / `fwrite`，作为原厂 `SpeakStream` 音频通道的兜底（日志记为
   `suppress write ...`）。

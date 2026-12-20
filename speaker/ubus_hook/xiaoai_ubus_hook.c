@@ -1012,26 +1012,6 @@ static int get_ubus_dialog_id(const struct blob_attr *msg,
     return *dialog_len > 0;
 }
 
-static int is_allowed_ubus_dialog(const struct blob_attr *msg)
-{
-    const char *dialog = 0;
-    u32 dialog_len = 0;
-
-    if (!get_ubus_dialog_id(msg, &dialog, &dialog_len))
-        return 0;
-    return is_allowed_dialog(dialog, dialog_len);
-}
-
-static int is_user_ubus_dialog(const struct blob_attr *msg)
-{
-    const char *dialog = 0;
-    u32 dialog_len = 0;
-
-    if (!get_ubus_dialog_id(msg, &dialog, &dialog_len))
-        return 0;
-    return is_user_dialog(dialog, dialog_len);
-}
-
 static void open_log(void)
 {
     const char *path;
@@ -1327,7 +1307,13 @@ int ubus_invoke_fd(void *ctx, u32 obj, const char *method,
     char object_name[64];
     char fields[MAX_FIELDS];
     char line[MAX_LINE];
+    const char *dialog = 0;
+    const char *reason;
+    u32 dialog_len = 0;
     u32 pos = 0;
+    int has_dialog;
+    int user_dialog;
+    int allowed_dialog;
     int suppressed;
 
     ensure_initialized();
@@ -1336,11 +1322,27 @@ int ubus_invoke_fd(void *ctx, u32 obj, const char *method,
             ctx, obj, method, msg, cb, priv, timeout, fd) : -1;
 
     get_object_name(obj, object_name, sizeof(object_name));
+    has_dialog = get_ubus_dialog_id(msg, &dialog, &dialog_len);
     suppressed = should_suppress(object_name, method);
-    if (suppressed && !is_user_ubus_dialog(msg))
-        suppressed = 0;
-    if (suppressed && is_allowed_ubus_dialog(msg))
-        suppressed = 0;
+    user_dialog = 0;
+    allowed_dialog = 0;
+    if (suppressed) {
+        user_dialog = has_dialog && is_user_dialog(dialog, dialog_len);
+        if (!user_dialog) {
+            suppressed = 0;
+            reason = has_dialog ? "internal" : "missing_dialog";
+        } else {
+            allowed_dialog = is_allowed_dialog(dialog, dialog_len);
+            if (allowed_dialog) {
+                suppressed = 0;
+                reason = "allow_dialog";
+            } else {
+                reason = "user_dialog";
+            }
+        }
+    } else {
+        reason = observe_mode ? "observe" : "other";
+    }
     decode_message(msg, fields, sizeof(fields));
     append_str(line, sizeof(line), &pos,
                suppressed ? "suppress obj=" : "invoke obj=");
@@ -1350,6 +1352,13 @@ int ubus_invoke_fd(void *ctx, u32 obj, const char *method,
     append_str(line, sizeof(line), &pos, ") method=");
     append_escaped(line, sizeof(line), &pos, method ? method : "<null>",
                    method ? (u32)c_strlen(method) : 6);
+    append_str(line, sizeof(line), &pos, " dialog=");
+    if (has_dialog)
+        append_escaped(line, sizeof(line), &pos, dialog, dialog_len);
+    else
+        append_str(line, sizeof(line), &pos, "<none>");
+    append_str(line, sizeof(line), &pos, " reason=");
+    append_str(line, sizeof(line), &pos, reason);
     append_str(line, sizeof(line), &pos, " timeout=");
     append_i32_dec(line, sizeof(line), &pos, timeout);
     append_str(line, sizeof(line), &pos, " fd=");
