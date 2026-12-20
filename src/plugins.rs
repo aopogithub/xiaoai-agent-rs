@@ -510,3 +510,10 @@ fn config_timeout(dir: &Path) -> Option<u64> {
     let cv: Value = serde_json::from_str(&cs).ok()?;
     cv["timeout_secs"].as_str()?.trim().parse().ok()
 }
+
+/// 续听唤醒发出时重置超时计时（TTS 播报时间不算作答时间）
+pub fn session_touch() {
+    if let Some(sess) = SESSION.lock().unwrap().as_mut() {
+        sess.last_activity = std::time::Instant::now();
+    }
+}

@@ -176,6 +176,7 @@ fn main() {
                         let _ = std::process::Command::new("ubus")
                             .args(["call", "pnshelper", "event_notify", "{\"src\":1,\"event\":0}"])
                             .output();
+                        plugins::session_touch();
                     });
                 }
             }
