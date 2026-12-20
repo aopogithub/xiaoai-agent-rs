@@ -101,6 +101,13 @@ fn main() {
                 }
             });
         }
+        std::thread::spawn(|| loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            if let Some(reply) = plugins::session_timeout() {
+                eprintln!("plugin session timeout");
+                instruction::speak(&reply);
+            }
+        });
         instruction::monitor(|heard| {
             let text = &heard.text;
             eprintln!("heard: {text}");
@@ -125,7 +132,14 @@ fn main() {
                     done.clone()
                 }
                 None => {
-                    if let Some(r) = plugins::trigger(text) {
+                    if let Some(r) = plugins::session_handle(&cfg, text) {
+                        eprintln!("plugin session");
+                        agent.last_model = "plugin".into();
+                        agent.last_tools = vec!["session".into()];
+                        agent.last_prompt_tokens = 0;
+                        agent.last_completion_tokens = 0;
+                        r
+                    } else if let Some(r) = plugins::trigger(text) {
                         eprintln!("plugin trigger");
                         agent.last_model = "plugin".into();
                         agent.last_tools = vec!["plugin".into()];

@@ -418,3 +418,83 @@ pub fn page_plugins() -> Value {
     }
     json!(out)
 }
+
+// ---- 会话型插件：触发词进入会话，后续每句路由给插件，超时/退出词结束 ----
+pub struct Session {
+    dir: PathBuf,
+    manifest: Value,
+    last_reply: String,
+    last_activity: std::time::Instant,
+}
+pub static SESSION: std::sync::Mutex<Option<Session>> = std::sync::Mutex::new(None);
+
+pub fn session_active() -> bool { SESSION.lock().unwrap().is_some() }
+
+fn session_reply(cfg: &crate::config::Config, sess: &Session, text: &str) -> String {
+    let s = &sess.manifest["session"];
+    if let Some(cmd) = s["command"].as_str() {
+        if !cmd.is_empty() {
+            let p = Plugin { dir: sess.dir.clone(), manifest: sess.manifest.clone() };
+            return run(&p, cmd, text, &json!({"last": sess.last_reply}));
+        }
+    }
+    let prompt = s["prompt"].as_str().unwrap_or("")
+        .replace("{text}", text).replace("{last}", &sess.last_reply);
+    let msgs = vec![json!({"role": "user", "content": prompt})];
+    match crate::llm::call_llm_plain(cfg, &msgs) {
+        Ok(r) => r.message["content"].as_str().unwrap_or("").trim().to_string(),
+        Err(_) => "我卡住了，你再说一次。".to_string(),
+    }
+}
+
+/// 会话处理：命中返回回复，未命中 None。回复后自动续听（退出除外）
+pub fn session_handle(cfg: &crate::config::Config, text: &str) -> Option<String> {
+    let mut guard = SESSION.lock().unwrap();
+    if let Some(sess) = guard.as_mut() {
+        let exit_words: Vec<String> = sess.manifest["session"]["exit_words"].as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(|x| x.to_string())).collect())
+            .unwrap_or_default();
+        if exit_words.iter().any(|w| text.contains(w.as_str())) {
+            let reply = sess.manifest["session"]["exit_reply"].as_str()
+                .unwrap_or("好的，游戏结束。").to_string();
+            *guard = None;
+            return Some(reply);
+        }
+        sess.last_activity = std::time::Instant::now();
+        let reply = session_reply(cfg, sess, text);
+        sess.last_reply = reply.clone();
+        sess.last_activity = std::time::Instant::now();
+        *crate::tools::CONTINUE_LISTEN.lock().unwrap() = true;
+        return Some(reply);
+    }
+    for p in load() {
+        let s = &p.manifest["session"];
+        if let Some(trig) = s["trigger"].as_str() {
+            if !trig.is_empty() && text.contains(trig) {
+                let mut sess = Session { dir: p.dir.clone(), manifest: p.manifest.clone(),
+                    last_reply: String::new(), last_activity: std::time::Instant::now() };
+                let reply = session_reply(cfg, &sess, text);
+                sess.last_reply = reply.clone();
+                sess.last_activity = std::time::Instant::now();
+                *guard = Some(sess);
+                *crate::tools::CONTINUE_LISTEN.lock().unwrap() = true;
+                return Some(reply);
+            }
+        }
+    }
+    None
+}
+
+/// 超时检查：超时结束会话并返回退出语
+pub fn session_timeout() -> Option<String> {
+    let mut guard = SESSION.lock().unwrap();
+    let sess = guard.as_ref()?;
+    let timeout = sess.manifest["session"]["timeout_secs"].as_u64().unwrap_or(10);
+    if sess.last_activity.elapsed().as_secs() >= timeout {
+        let reply = sess.manifest["session"]["exit_reply"].as_str()
+            .unwrap_or("好的，游戏结束。").to_string();
+        *guard = None;
+        return Some(reply);
+    }
+    None
+}

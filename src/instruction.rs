@@ -56,7 +56,7 @@ pub fn monitor<F: FnMut(&Heard)>(mut on_text: F) {
                     let local_ctrl = crate::music::local_active()
                         && ["暂停", "继续播放", "停止播放", "停了吧", "继续放"].iter().any(|w| text.contains(w));
                     // 本地播放接管：暂停/继续不放行原厂，防原厂队列恢复
-                    let native_done = if looks_like_home(&text) && !local_ctrl {
+                    let native_done = if looks_like_home(&text) && !local_ctrl && !crate::plugins::session_active() {
                         // 家电/闹钟/提醒：原厂执行+原厂播报，agent 闭嘴。
                         // 写放行标记，钩子按 dialog_id 放行原厂 player_play*；
                         // 流式播报 agent 不 stop 即可。空串=不播报。

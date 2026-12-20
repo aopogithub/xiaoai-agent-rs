@@ -11,16 +11,23 @@ pub struct LlmReply {
     pub completion_tokens: u64,
 }
 
+pub fn call_llm_plain(cfg: &Config, messages: &[Value]) -> Result<LlmReply, String> {
+    call_llm_inner(cfg, messages, false)
+}
 pub fn call_llm(cfg: &Config, messages: &[Value]) -> Result<LlmReply, String> {
+    call_llm_inner(cfg, messages, true)
+}
+fn call_llm_inner(cfg: &Config, messages: &[Value], with_tools: bool) -> Result<LlmReply, String> {
     let mut last_err = String::new();
     for (provider, model) in cfg.current_models() {
         let p = &cfg.providers[&provider];
         let body = json!({
             "model": model,
             "messages": messages,
-            "tools": tools::tool_defs(),
-            "max_tokens": 600,
+            "max_tokens": if with_tools { 600 } else { 100 },
         });
+        let mut body = body;
+        if with_tools { body["tools"] = tools::tool_defs(); }
         let url = format!("{}/chat/completions", p.base_url.trim_end_matches('/'));
         let resp = ureq::post(&url)
             .set("Content-Type", "application/json")
