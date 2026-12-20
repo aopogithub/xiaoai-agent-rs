@@ -30,6 +30,7 @@
 #define MAX_INSTRUCTION_SCAN 262144
 #define MAX_USER_DIALOGS 64
 #define MAX_DIALOG_ID 64
+#define CALL_LOG_PATH "/tmp/hook_calls.log"
 #define AGENT_TTS_MARKER "/tmp/xiaodu_agent_tts"
 #define ALLOW_DIALOG_MARKER "/tmp/xiaodu_allow_dialog"
 #define INSTRUCTION_BUILD_SYMBOL \
@@ -80,6 +81,8 @@ extern int getpid(void);
 extern char *getenv(const char *name);
 extern long syscall(long number, ...);
 extern int getsockname(int fd, void *addr, unsigned int *addrlen);
+extern void *malloc(unsigned int size);
+extern void free(void *ptr);
 
 static ubus_invoke_fd_fn real_ubus_invoke_fd;
 static ubus_lookup_id_fn real_ubus_lookup_id;
@@ -96,6 +99,7 @@ static int log_sendto;
 static int log_io;
 static int observe_mode;
 static int log_fd = -1;
+static int call_log_fd = -1;
 static u32 log_count;
 static u32 sendto_count;
 static u32 io_count;
@@ -105,6 +109,7 @@ static volatile int init_lock;
 static volatile int initialized;
 static volatile int object_lock;
 static volatile int log_lock;
+static volatile int call_log_lock;
 static volatile int resolving_write;
 static volatile int dialog_lock;
 
@@ -1023,6 +1028,14 @@ static void open_log(void)
     log_fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
 }
 
+static void open_call_log(void)
+{
+    if (call_log_fd >= 0)
+        return;
+    call_log_fd = open(CALL_LOG_PATH,
+                       O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+}
+
 static void log_line(const char *line)
 {
     struct timeval tv;
@@ -1066,6 +1079,58 @@ static void log_line(const char *line)
     real_write(log_fd, line, c_strlen(line));
     real_write(log_fd, "\n", 1);
     spin_unlock(&log_lock);
+}
+
+static void log_ubus_call(const char *method, const struct blob_attr *msg)
+{
+    struct timeval tv;
+    char header[512];
+    char *args;
+    const u8 *raw = (const u8 *)msg;
+    u32 raw_len = 0;
+    u32 cap;
+    u32 hpos = 0;
+
+    if (!target_process || call_log_fd < 0 || !real_write)
+        return;
+    if (raw) {
+        u32 id_len = read_be32(raw);
+        if ((id_len & BLOB_ATTR_LEN_MASK) >= 4)
+            raw_len = id_len & BLOB_ATTR_LEN_MASK;
+    }
+    cap = raw_len * 4u + 2048u;
+    args = (char *)malloc(cap);
+    if (!args)
+        return;
+    decode_message((struct blob_attr *)msg, args, cap);
+
+    gettimeofday(&tv, 0);
+    append_char(header, sizeof(header), &hpos, '[');
+    append_u32_dec(header, sizeof(header), &hpos, (u32)tv.tv_sec);
+    append_char(header, sizeof(header), &hpos, '.');
+    if (tv.tv_usec < 100000)
+        append_char(header, sizeof(header), &hpos, '0');
+    if (tv.tv_usec < 10000)
+        append_char(header, sizeof(header), &hpos, '0');
+    if (tv.tv_usec < 1000)
+        append_char(header, sizeof(header), &hpos, '0');
+    if (tv.tv_usec < 100)
+        append_char(header, sizeof(header), &hpos, '0');
+    if (tv.tv_usec < 10)
+        append_char(header, sizeof(header), &hpos, '0');
+    append_u32_dec(header, sizeof(header), &hpos, (u32)tv.tv_usec);
+    append_str(header, sizeof(header), &hpos, "] method=");
+    append_escaped(header, sizeof(header), &hpos,
+                   method ? method : "<null>",
+                   method ? (u32)c_strlen(method) : 6);
+    append_str(header, sizeof(header), &hpos, " args=");
+
+    spin_lock(&call_log_lock);
+    real_write(call_log_fd, header, hpos);
+    real_write(call_log_fd, args, c_strlen(args));
+    real_write(call_log_fd, "\n", 1);
+    spin_unlock(&call_log_lock);
+    free(args);
 }
 
 static void log_instruction_action(const char *action,
@@ -1141,6 +1206,7 @@ static void ensure_initialized(void)
         if (target_process) {
             resolve_real_functions();
             open_log();
+            open_call_log();
             observe_mode = getenv("XIAODU_UBUS_HOOK_OBSERVE") != 0;
             log_sendto = getenv("XIAODU_UBUS_HOOK_SENDTO") != 0 || observe_mode;
             log_io = getenv("XIAODU_UBUS_HOOK_IO") != 0 || observe_mode;
@@ -1366,6 +1432,7 @@ int ubus_invoke_fd(void *ctx, u32 obj, const char *method,
     append_str(line, sizeof(line), &pos, " msg=");
     append_str(line, sizeof(line), &pos, fields);
     log_line(line);
+    log_ubus_call(method, msg);
 
     if (suppressed)
         return 0;

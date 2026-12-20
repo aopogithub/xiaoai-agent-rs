@@ -29,6 +29,11 @@
 - `ubus_invoke_fd` 日志在 `method` 后、`msg` 前输出 `dialog=<id>` 和
   `reason=<user_dialog|internal|allow_dialog|missing_dialog|observe|other>`，
   避免长 `msg` 截断导致看不到关键判断依据。
+- 每次经过 `ubus_invoke_fd` 的调用（无论放行还是丢弃）都会额外向
+  `/tmp/hook_calls.log` 追加一行完整调用记录：
+  `[<秒>.<微秒>] method=<方法名> args=<完整参数>`。
+  参数使用 blobmsg 解码后完整输出，不截断；该日志只做记录，不影响现有
+  放行/丢弃逻辑。
 - 非观测模式下同时吞掉 `mico_aivs_lab` 对 `/tmp/tts/` 下流式 FIFO 的
   `write` / `fwrite`，作为原厂 `SpeakStream` 音频通道的兜底（日志记为
   `suppress write ...`）。
