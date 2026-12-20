@@ -150,6 +150,10 @@ fn main() {
                 instruction::speak(&reply);
                 music::flush_pending();
                 music::resume_after_wake();
+                // 续听兜底：回复明确邀用户接话时自动续听
+                if ["你再来", "轮到你", "你来一个", "接着来", "？", "?"].iter().any(|w| reply.contains(w)) {
+                    *tools::CONTINUE_LISTEN.lock().unwrap() = true;
+                }
                 if *tools::CONTINUE_LISTEN.lock().unwrap() {
                     *tools::CONTINUE_LISTEN.lock().unwrap() = false;
                     std::thread::spawn(|| {
