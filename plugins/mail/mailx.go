@@ -18,7 +18,9 @@ import (
 
 	"github.com/emersion/go-imap"
 	"github.com/emersion/go-imap/client"
+	"github.com/emersion/go-message/charset"
 	"github.com/emersion/go-message/mail"
+	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
 type Config struct {
@@ -223,6 +225,12 @@ func encodeHeader(s string) string {
 }
 
 var _ = strconv.Itoa
+
+func init() {
+	charset.RegisterEncoding("gb2312", simplifiedchinese.GBK)
+	charset.RegisterEncoding("gbk", simplifiedchinese.GBK)
+	charset.RegisterEncoding("gb18030", simplifiedchinese.GB18030)
+}
 
 func main() {
 	c := loadCfg()
