@@ -29,12 +29,18 @@ fn main() {
             let prompt = format!(
                 "以下是刚收到的新邮件（JSON，每行一封）。只挑重要的（真人来信、工作、账单、快递、验证码、安全提醒），                 忽略广告、订阅、系统通知。若没有重要的，只回复 SKIP。                 若有，用一两句话口语化播报梗概：谁发的、什么事。不要念全文。\n{content}");
             let msgs = vec![serde_json::json!({"role":"user","content":prompt})];
-            if let Ok(r) = llm::call_llm(&cfg, &msgs) {
-                let t = r.message["content"].as_str().unwrap_or("").trim().to_string();
-                if !t.is_empty() && t != "SKIP" {
-                    eprintln!("[mail] 播报: {t}");
-                    instruction::speak(&t);
+            eprintln!("[mail] 收到通知 {} 字节", content.len());
+            match llm::call_llm(&cfg, &msgs) {
+                Ok(r) => {
+                    let t = r.message["content"].as_str().unwrap_or("").trim().to_string();
+                    if !t.is_empty() && t != "SKIP" {
+                        eprintln!("[mail] 播报: {t}");
+                        instruction::speak(&t);
+                    } else {
+                        eprintln!("[mail] 过滤跳过: {t}");
+                    }
                 }
+                Err(e) => eprintln!("[mail] LLM 失败: {e}"),
             }
         }
     });
