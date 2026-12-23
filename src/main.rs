@@ -178,6 +178,14 @@ fn main() {
                             if !std::path::Path::new("/tmp/xiaodu_agent_tts").exists() { break; }
                             std::thread::sleep(std::time::Duration::from_millis(100));
                         }
+                        // 会话游戏：TTS 播完先播提示音，再开麦作答
+                        if plugins::session_active() {
+                            let payload = "{\"url\":\"http://localhost:8888//data/xiaoai-agent/beep.wav\",\"type\":1,\"media\":\"mibrain\"}";
+                            let _ = std::process::Command::new("ubus")
+                                .args(["call", "mediaplayer", "player_play_url", payload])
+                                .output();
+                            std::thread::sleep(std::time::Duration::from_millis(400));
+                        }
                         std::thread::sleep(std::time::Duration::from_millis(300));
                         let _ = std::process::Command::new("ubus")
                             .args(["call", "pnshelper", "event_notify", "{\"src\":1,\"event\":0}"])
