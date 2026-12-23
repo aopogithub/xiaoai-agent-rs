@@ -187,7 +187,7 @@ fn main() {
                                 .output()
                             {
                                 eprintln!("beep raw: {}", String::from_utf8_lossy(&o.stdout));
-                                let out = String::from_utf8_lossy(&o.stdout).replace("\\/", "/");
+                                let out = String::from_utf8_lossy(&o.stdout).replace("\\", "");
                                 if let Some(i) = out.find("/tmp/tts/") {
                                     let rest = &out[i..];
                                     if let Some(j) = rest.find(".mp3") {
