@@ -94,17 +94,30 @@ func fetchRecent(c Config) ([]Mail, error) {
 			}
 		}
 		if r := msg.GetBody(section); r != nil {
-			if mr, err := mail.CreateReader(r); err == nil {
+			mr, err := mail.CreateReader(r)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "parse reader:", err)
+			} else {
 				for {
 					p, err := mr.NextPart()
 					if err == io.EOF { break }
-					if err != nil { break }
+					if err != nil {
+						fmt.Fprintln(os.Stderr, "parse part:", err)
+						break
+					}
 					if h, ok := p.Header.(*mail.InlineHeader); ok {
-						ct, _, _ := h.ContentType()
-						if ct == "text/plain" {
-							b, _ := io.ReadAll(io.LimitReader(p.Body, 20000))
+						ct, params, _ := h.ContentType()
+						fmt.Fprintln(os.Stderr, "part:", ct, params["charset"])
+						if ct == "text/plain" && m.Body == "" {
+							b, err := io.ReadAll(io.LimitReader(p.Body, 20000))
+							if err != nil { fmt.Fprintln(os.Stderr, "read body:", err) }
 							m.Body = string(b)
+						} else if ct == "text/html" && m.Body == "" {
+							b, _ := io.ReadAll(io.LimitReader(p.Body, 50000))
+							m.Body = stripHTML(string(b))
 						}
+					} else {
+						fmt.Fprintln(os.Stderr, "part: attachment/other")
 					}
 				}
 			}
@@ -229,4 +242,21 @@ func main() {
 			time.Sleep(time.Minute)
 		}
 	}
+}
+
+func stripHTML(h string) string {
+	var b strings.Builder
+	inTag := false
+	for _, r := range h {
+		switch {
+		case r == '<':
+			inTag = true
+		case r == '>':
+			inTag = false
+			b.WriteByte(' ')
+		case !inTag:
+			b.WriteRune(r)
+		}
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
 }
