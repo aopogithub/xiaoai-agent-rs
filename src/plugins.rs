@@ -425,6 +425,7 @@ pub struct Session {
     manifest: Value,
     last_reply: String,
     last_activity: std::time::Instant,
+    armed: bool,
 }
 pub static SESSION: std::sync::Mutex<Option<Session>> = std::sync::Mutex::new(None);
 
@@ -482,6 +483,7 @@ pub fn session_handle(cfg: &crate::config::Config, text: &str) -> Option<String>
         let reply = session_reply(cfg, sess, text);
         sess.last_reply = reply.clone();
         sess.last_activity = std::time::Instant::now();
+        sess.armed = false;
         *crate::tools::CONTINUE_LISTEN.lock().unwrap() = true;
         return Some(reply);
     }
@@ -490,7 +492,7 @@ pub fn session_handle(cfg: &crate::config::Config, text: &str) -> Option<String>
         if let Some(trig) = s["trigger"].as_str() {
             if !trig.is_empty() && text.contains(trig) {
                 let mut sess = Session { dir: p.dir.clone(), manifest: p.manifest.clone(),
-                    last_reply: String::new(), last_activity: std::time::Instant::now() };
+                    last_reply: String::new(), last_activity: std::time::Instant::now(), armed: false };
                 let reply = session_reply(cfg, &sess, text);
                 let reply = match s["start_reply"].as_str() {
                     Some(start) if !start.is_empty() => format!("{start}{reply}"),
@@ -514,7 +516,7 @@ pub fn session_timeout() -> Option<String> {
     let sess = guard.as_ref()?;
     let timeout = config_timeout(&sess.dir)
         .unwrap_or_else(|| sess.manifest["session"]["timeout_secs"].as_u64().unwrap_or(10));
-    if sess.last_activity.elapsed().as_secs() >= timeout {
+    if sess.armed && sess.last_activity.elapsed().as_secs() >= timeout {
         let mut reply = sess.manifest["session"]["timeout_reply"].as_str()
             .or_else(|| sess.manifest["session"]["exit_reply"].as_str())
             .unwrap_or("好的，游戏结束。").to_string();
@@ -540,6 +542,7 @@ fn config_timeout(dir: &Path) -> Option<u64> {
 pub fn session_touch() {
     if let Some(sess) = SESSION.lock().unwrap().as_mut() {
         sess.last_activity = std::time::Instant::now();
+        sess.armed = true;
     }
 }
 
