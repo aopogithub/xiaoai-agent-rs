@@ -190,7 +190,7 @@ fn main() {
                                     let rest = &out[i..];
                                     if let Some(j) = rest.find(".mp3") {
                                         let path = &rest[..j + 4];
-                                        let _ = std::fs::copy("/data/xiaoai-agent/beep.mp3", path));
+                                        let _ = std::fs::copy("/data/xiaoai-agent/beep.mp3", path);
                                         let payload = format!("{{\"url\":\"http://localhost:8888/{path}\",\"type\":1,\"media\":\"mibrain\"}}");
                                         let _ = std::process::Command::new("ubus")
                                             .args(["call", "mediaplayer", "player_play_url", &payload])
