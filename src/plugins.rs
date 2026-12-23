@@ -435,7 +435,19 @@ fn session_reply(cfg: &crate::config::Config, sess: &Session, text: &str) -> Str
     if let Some(cmd) = s["command"].as_str() {
         if !cmd.is_empty() {
             let p = Plugin { dir: sess.dir.clone(), manifest: sess.manifest.clone() };
-            return run(&p, cmd, text, &json!({"last": sess.last_reply}));
+            let result = run(&p, cmd, text, &json!({"last": sess.last_reply}));
+            // polish：程序出结果，LLM 只润色说法；失败用原句
+            if let Some(pp) = s["polish"].as_str() {
+                if !pp.is_empty() && !result.is_empty() {
+                    let prompt = pp.replace("{result}", &result).replace("{text}", text);
+                    let msgs = vec![json!({"role": "user", "content": prompt})];
+                    if let Ok(r) = crate::llm::call_llm_plain(cfg, &msgs) {
+                        let out = r.message["content"].as_str().unwrap_or("").trim().to_string();
+                        if !out.is_empty() { return out; }
+                    }
+                }
+            }
+            return result;
         }
     }
     let prompt = s["prompt"].as_str().unwrap_or("")

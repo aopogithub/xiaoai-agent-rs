@@ -97,5 +97,6 @@ manifest 加 `service` 字段：
 - `command`：可选，代替 prompt。命令在插件目录执行，`PLUGIN_TEXT` 是用户这句，`PLUGIN_ARGS` 是 `{"last": "上一句回复"}`，stdout 即回复。
 - ：可选，开场语，拼在第一句回复前面。
 - `start_reply`：可选，开场语，拼在第一句回复前面。
+- `polish`：可选，`{result}` 是 command 输出，LLM 只润色说法，失败播原句。
 - 回复后自动静默唤醒续听；`timeout_secs` 秒没作答自动结束并播 `exit_reply`；命中 `exit_words` 立即结束播 `exit_reply`。
 - 超时可在插件配置里声明 `timeout_secs` 字段覆盖 manifest 值。
