@@ -3,3 +3,5 @@ config.json
 *.log
 plugins/idiom/.last
 plugins/idiom/.used
+plugins/idiom/.state
+plugins/idiom/.best

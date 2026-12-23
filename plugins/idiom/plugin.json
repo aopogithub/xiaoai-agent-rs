@@ -15,13 +15,20 @@
     "timeout_reply": "超时未作答，游戏结束。",
     "start_reply": "成语接龙开始，我先来，",
     "command": "./idiom",
-    "polish": "把这句话换个口语化说法播报，成语和字一个不能改，不要加解释，只回一句话：「{result}」"
+    "polish": "把这句话换个口语化说法播报，成语和字一个不能改，不要加解释，只回一句话：「{result}」",
+    "end_command": "./idiom end"
   },
   "config": [
     {
       "key": "timeout_secs",
       "label": "退出超时时间（秒）",
       "default": "10"
+    }
+  ],
+  "triggers": [
+    {
+      "match": "成语接龙最高分",
+      "command": "./idiom best"
     }
   ]
 }

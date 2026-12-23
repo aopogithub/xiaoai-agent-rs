@@ -467,8 +467,13 @@ pub fn session_handle(cfg: &crate::config::Config, text: &str) -> Option<String>
             .map(|a| a.iter().filter_map(|v| v.as_str().map(|x| x.to_string())).collect())
             .unwrap_or_default();
         if exit_words.iter().any(|w| text.contains(w.as_str())) {
-            let reply = sess.manifest["session"]["exit_reply"].as_str()
+            let mut reply = sess.manifest["session"]["exit_reply"].as_str()
                 .unwrap_or("好的，游戏结束。").to_string();
+            if let Some(ec) = sess.manifest["session"]["end_command"].as_str() {
+                let p = Plugin { dir: sess.dir.clone(), manifest: sess.manifest.clone() };
+                let out = run(&p, ec, text, &json!({}));
+                if !out.is_empty() { reply = format!("{reply}{out}"); }
+            }
             *guard = None;
             end_native_session();
             return Some(reply);
@@ -510,9 +515,14 @@ pub fn session_timeout() -> Option<String> {
     let timeout = config_timeout(&sess.dir)
         .unwrap_or_else(|| sess.manifest["session"]["timeout_secs"].as_u64().unwrap_or(10));
     if sess.last_activity.elapsed().as_secs() >= timeout {
-        let reply = sess.manifest["session"]["timeout_reply"].as_str()
+        let mut reply = sess.manifest["session"]["timeout_reply"].as_str()
             .or_else(|| sess.manifest["session"]["exit_reply"].as_str())
             .unwrap_or("好的，游戏结束。").to_string();
+        if let Some(ec) = sess.manifest["session"]["end_command"].as_str() {
+            let p = Plugin { dir: sess.dir.clone(), manifest: sess.manifest.clone() };
+            let out = run(&p, ec, "", &json!({}));
+            if !out.is_empty() { reply = format!("{reply}{out}"); }
+        }
         *guard = None;
         end_native_session();
         return Some(reply);
