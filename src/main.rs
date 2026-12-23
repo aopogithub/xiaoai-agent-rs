@@ -181,18 +181,16 @@ fn main() {
                         // 会话游戏：TTS 播完先播提示音，再开麦作答
                         // mediaplayer 只播 TTS 合成路径的文件：借一个合成路径覆写提示音
                         if plugins::session_active() {
-                            eprintln!("beep: start");
                             if let Ok(o) = std::process::Command::new("ubus")
                                 .args(["call", "mibrain", "text_to_speech", "{\"text\":\"x\",\"save\":1}"])
                                 .output()
                             {
-                                eprintln!("beep raw: {}", String::from_utf8_lossy(&o.stdout));
                                 let out = String::from_utf8_lossy(&o.stdout).replace("\\", "");
                                 if let Some(i) = out.find("/tmp/tts/") {
                                     let rest = &out[i..];
                                     if let Some(j) = rest.find(".mp3") {
                                         let path = &rest[..j + 4];
-                                        eprintln!("beep: path={path} copy={:?}", std::fs::copy("/data/xiaoai-agent/beep.mp3", path));
+                                        let _ = std::fs::copy("/data/xiaoai-agent/beep.mp3", path));
                                         let payload = format!("{{\"url\":\"http://localhost:8888/{path}\",\"type\":1,\"media\":\"mibrain\"}}");
                                         let _ = std::process::Command::new("ubus")
                                             .args(["call", "mediaplayer", "player_play_url", &payload])
