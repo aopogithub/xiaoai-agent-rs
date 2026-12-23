@@ -179,12 +179,26 @@ fn main() {
                             std::thread::sleep(std::time::Duration::from_millis(100));
                         }
                         // 会话游戏：TTS 播完先播提示音，再开麦作答
+                        // mediaplayer 只播 TTS 合成路径的文件：借一个合成路径覆写提示音
                         if plugins::session_active() {
-                            let payload = "{\"url\":\"http://localhost:8888//data/xiaoai-agent/beep.wav\",\"type\":1,\"media\":\"mibrain\"}";
-                            let _ = std::process::Command::new("ubus")
-                                .args(["call", "mediaplayer", "player_play_url", payload])
-                                .output();
-                            std::thread::sleep(std::time::Duration::from_millis(400));
+                            if let Ok(o) = std::process::Command::new("ubus")
+                                .args(["call", "mibrain", "text_to_speech", "{\"text\":\"x\",\"save\":1}"])
+                                .output()
+                            {
+                                let out = String::from_utf8_lossy(&o.stdout);
+                                if let Some(i) = out.find("/tmp/tts/") {
+                                    let rest = &out[i..];
+                                    if let Some(j) = rest.find(".mp3") {
+                                        let path = &rest[..j + 4];
+                                        let _ = std::fs::copy("/data/xiaoai-agent/beep.mp3", path);
+                                        let payload = format!("{{\"url\":\"http://localhost:8888/{path}\",\"type\":1,\"media\":\"mibrain\"}}");
+                                        let _ = std::process::Command::new("ubus")
+                                            .args(["call", "mediaplayer", "player_play_url", &payload])
+                                            .output();
+                                    }
+                                }
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(600));
                         }
                         std::thread::sleep(std::time::Duration::from_millis(300));
                         let _ = std::process::Command::new("ubus")
