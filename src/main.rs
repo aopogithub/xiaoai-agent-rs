@@ -174,12 +174,9 @@ fn main() {
                 if *tools::CONTINUE_LISTEN.lock().unwrap() {
                     *tools::CONTINUE_LISTEN.lock().unwrap() = false;
                     std::thread::spawn(|| {
-                        // 会话游戏：播报中就开麦，允许打断作答
-                        if !plugins::session_active() {
-                            for _ in 0..80 {
-                                if !std::path::Path::new("/tmp/xiaodu_agent_tts").exists() { break; }
-                                std::thread::sleep(std::time::Duration::from_millis(100));
-                            }
+                        for _ in 0..80 {
+                            if !std::path::Path::new("/tmp/xiaodu_agent_tts").exists() { break; }
+                            std::thread::sleep(std::time::Duration::from_millis(100));
                         }
                         std::thread::sleep(std::time::Duration::from_millis(300));
                         let _ = std::process::Command::new("ubus")
